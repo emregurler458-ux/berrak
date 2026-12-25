@@ -1,5 +1,5 @@
 "use strict";
-// Netleştirme modelini (Real-ESRGAN general x4v3) WebGPU ile çalıştırır. Aynı ağırlıklar, aynı hesap, yalnızca daha hızlı yol.
+// Netleştirme (Real-ESRGAN general x4v3) ve nesne silme (MI-GAN) modellerini WebGPU ile çalıştırır. Aynı ağırlıklar, aynı hesap, yalnızca daha hızlı yol.
 // WebGPU yoksa ya da bir şey ters giderse ai.js eski WebGL yolunu kullanır.
 const HIZLI = (() => {
   const PAD = 16;
@@ -59,5 +59,66 @@ const HIZLI = (() => {
     const e2 = await dev.popErrorScope(), e1 = await dev.popErrorScope(); if (e1 || e2) { dev.destroy(); throw new Error((e1 || e2).message); }
     return S;
   }
-  return { make };
+  /* ---- Nesne silme modeli (MI-GAN): işlem listesi beş küçük programla çalışır ---- */
+  const G0 = `struct Q{w:u32,h:u32,iw:u32,ih:u32,ig:u32,og:u32,k:u32,st:u32,pad:u32,up:u32,act:u32,add:u32}
+@group(0) @binding(0) var<uniform> q:Q; @group(0) @binding(1) var<storage,read> a:array<vec4f>; @group(0) @binding(2) var<storage,read_write> b:array<vec4f>;
+fn son(v:vec4f)->vec4f{ if(q.act==0u){return v;} return clamp(select(v*.2,v,v>=vec4f())*1.4142135381698608,vec4f(-256.),vec4f(256.)); }
+`, G1 = G0 + `@group(0) @binding(4) var<storage,read> c:array<vec4f>; @group(0) @binding(5) var<storage,read> n:array<f32>;
+fn ek(i:u32)->f32{ if(q.add==0u){return 0.;} return n[i]; }
+`;
+  const pwCode = U => { const u = [...Array(U).keys()]; return G1 + `@group(0) @binding(3) var<storage,read> w:array<mat4x4f>;
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) g:vec3u){ if(g.x>=q.w||g.y>=q.h){return;} let i0=g.y*q.w+g.x; let o=g.z*${U}u; let e=ek(i0); ${u.map(k => `var s${k}=c[o+${k}u]+e;`).join(" ")}
+ for(var i=0u;i<q.ig;i++){ let v=a[i0*q.ig+i]; ${u.map(k => `s${k}+=w[(o+${k}u)*q.ig+i]*v;`).join(" ")} } let d=i0*q.og+o; ${u.map(k => `b[d+${k}u]=son(s${k});`).join(" ")} }`; };
+  // Kanal başına süzgeç. up: önce iki kat büyüt ve m ile çarp
+  const dwCode = G1 + `@group(0) @binding(3) var<storage,read> w:array<vec4f>; @group(0) @binding(6) var<storage,read> m:array<f32>;
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) g:vec3u){ if(g.x>=q.w||g.y>=q.h){return;} let W=i32(q.iw<<q.up); let H=i32(q.ih<<q.up); var s=c[g.z]+ek(g.y*q.w+g.x);
+ for(var j=0u;j<q.k*q.k;j++){ let y=i32(g.y*q.st+j/q.k)-i32(q.pad); let x=i32(g.x*q.st+j%q.k)-i32(q.pad); if(x<0||y<0||x>=W||y>=H){continue;}
+  var v=a[((u32(y)>>q.up)*q.iw+(u32(x)>>q.up))*q.ig+g.z]; if(q.up==1u){ v*=m[u32(y*W+x)]; } s+=w[g.z*q.k*q.k+j]*v; }
+ b[(g.y*q.w+g.x)*q.og+g.z]=son(s); }`;
+  const addCode = G0 + `@group(0) @binding(3) var<storage,read> a2:array<vec4f>;
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) g:vec3u){ if(g.x>=q.w||g.y>=q.h){return;} let i=(g.y*q.w+g.x)*q.og+g.z; b[i]=son(a[i]+a2[i]); }`;
+  const endCode = `struct Q{w:u32,h:u32}; @group(0) @binding(0) var<uniform> q:Q; @group(0) @binding(1) var<storage,read> a:array<vec4f>; @group(0) @binding(2) var<storage,read_write> b:array<u32>;
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) g:vec3u){ if(g.x>=q.w||g.y>=q.h){return;} let i=g.y*q.w+g.x; b[i]=pack4x8unorm(vec4f(clamp(a[i].rgb*.5+.5,vec3f(),vec3f(1.)),1.)); }`;
+
+  // m: model listesi, W: {no: {s: biçim, d: Float32Array}}, N: giriş kenarı. Beklenmeyen bir işlem görürse hata verir, ai.js eski yola döner.
+  async function graph(m, W, N) {
+    const ad = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" }); if (!ad || ad.info?.isFallbackAdapter) return null;
+    const dev = await ad.requestDevice(), B = GPUBufferUsage, S = { lost: false }; dev.lost.then(() => { S.lost = true; });
+    const fail = t => { dev.destroy(); throw new Error("Hızlı yol bu modeli tanımıyor: " + t); }, scopes = ["validation", "out-of-memory"], open = () => scopes.forEach(s => dev.pushErrorScope(s)), shut = async () => { const e = (await Promise.all([dev.popErrorScope(), dev.popErrorScope()])).find(Boolean); if (e) { dev.destroy(); throw new Error(e.message); } };
+    open(); const pipe = code => dev.createComputePipelineAsync({ layout: "auto", compute: { module: dev.createShaderModule({ code }), entryPoint: "main" } });
+    const pipes = Promise.all([pwCode(8), pwCode(1), dwCode, addCode, endCode].map(pipe));
+    const load = d => { const b = dev.createBuffer({ size: Math.max(16, d.byteLength), usage: B.STORAGE | B.COPY_DST }); dev.queue.writeBuffer(b, 0, d); return b; }, uni = l => { const b = dev.createBuffer({ size: 48, usage: B.UNIFORM | B.COPY_DST }); dev.queue.writeBuffer(b, 0, new Uint32Array([...l, ...Array(12 - l.length).fill(0)])); return b; };
+    const zero = load(new Float32Array(4 * 256)), maps = new Map(), map = i => { if (!maps.has(i)) maps.set(i, load(W[i].d)); return maps.get(i); }, num = i => W[i] && W[i].d.length === 1 ? W[i].d[0] : NaN, near = (a, b) => Math.abs(a - b) < 1e-6;
+    const L = m.g, uses = {}; for (const [, X] of L) for (const i of X) uses[i] = (uses[i] || 0) + 1;
+    const T = { 0: { w: N, h: N, c: 4, slot: 0 } }, slots = [N * N * 16], free = [], steps = [], left = { ...uses };
+    const take = size => { let k = free.findIndex(i => slots[i] === size); if (k < 0) { slots.push(size); return slots.length - 1; } return free.splice(k, 1)[0]; }, drop = i => { if (!--left[i]) free.push(T[i].slot); };
+    const put = (o, w, h, c) => T[o] = { w, h, c, slot: take(w * h * Math.ceil(c / 4) * 16) };
+    let i = 0; const next = (o, op) => L[i + 1] && L[i + 1][0] === op && uses[o] === 1 && L[i + 1][1].includes(o) ? L[i + 1] : null;
+    const act = o => { const a = next(o, "LeakyRelu"); if (!a) return [o, 0]; const b = L[i + 2], c = L[i + 3]; if (!near(a[3].alpha, .2) || b[0] !== "Mul" || b[1][0] !== a[2] || !near(num(b[1][1]), Math.SQRT2) || c[0] !== "Clip" || c[1][0] !== b[2] || num(c[1][1]) !== -256 || num(c[1][2]) !== 256) fail("etkinleştirme"); i += 3; return [c[2], 1]; };
+    const spread = (o, w, h) => { const a = next(o, "Add"), k = a && a[1][0] === o && W[a[1][1]]; if (!k || k.d.length !== w * h) return [o, null]; i++; return [a[2], map(a[1][1])]; };
+    for (; i < L.length; i++) {
+      let [op, X, o, A] = L[i], x = X[0], up = 0, mul = zero, pad = null;
+      if (op === "Resize") { const sc = W[X[2]]?.d, b = L[i + 1], c = L[i + 2], d = L[i + 3], t = T[x]; if (A.mode !== "nearest" || A.nearest_mode !== "floor" || A.coordinate_transformation_mode !== "asymmetric" || !sc || [...sc] + "" !== "1,1,2,2" || b[0] !== "Mul" || b[1][0] !== o || W[b[1][1]]?.d.length !== t.w * t.h * 4 || c[0] !== "Pad" || c[1][0] !== b[2] || [...W[c[1][1]].d] + "" !== "0,0,2,2,0,0,1,1" || d[0] !== "Conv" || d[1][0] !== c[2] || (d[3].pads || []).some(Boolean)) fail("büyütme"); up = 1; mul = map(b[1][1]); pad = 2; i += 3; [op, X, o, A] = L[i]; }
+      const t = T[x];
+      if (op === "Conv") {
+        const w = W[X[1]], [O, I, k, k2] = w.s, g = A.group || 1, p = A.pads || [0, 0, 0, 0], st = (A.strides || [1])[0], deep = g > 1; if (k !== k2 || (A.dilations || [1]).some(v => v !== 1) || p.some(v => v !== p[0]) || (deep ? g !== O || I !== 1 || O !== t.c : k !== 1 || p[0] || st !== 1 || I !== t.c)) fail("evrişim");
+        const OG = Math.ceil(O / 4), IG = Math.ceil(t.c / 4), pd = pad ?? p[0], size = n => up ? n * 2 : Math.floor((n + 2 * pd - k) / st) + 1, W2 = size(t.w), H2 = size(t.h); let F; // aynı ağırlık birkaç yerde geçebilir, bir kez yüklenir
+        if (w.b) ; else if (deep) { F = new Float32Array(OG * k * k * 4); for (let c = 0; c < O; c++) for (let j = 0; j < k * k; j++) F[((c >> 2) * k * k + j) * 4 + (c & 3)] = w.d[c * k * k + j]; }
+        else { F = new Float32Array(OG * IG * 16); for (let c = 0; c < O; c++) for (let j = 0; j < I; j++) F[((c >> 2) * IG + (j >> 2)) * 16 + (j & 3) * 4 + (c & 3)] = w.d[c * I + j]; }
+        const bias = X[2] >= 0 ? (() => { const z = new Float32Array(OG * 4); z.set(W[X[2]].d); return load(z); })() : zero; if (!w.b) { w.b = load(F); w.d = null; } let noise, on; [o, noise] = spread(o, W2, H2); [o, on] = act(o); put(o, W2, H2, O);
+        const U = deep ? 1 : OG % 8 ? 1 : 8; steps.push({ p: deep ? 2 : U === 8 ? 0 : 1, a: t.slot, b: T[o].slot, u: uni([W2, H2, t.w, t.h, IG, OG, k, st, pd, up, on, noise ? 1 : 0]), rest: deep ? [w.b, bias, noise || zero, mul] : [w.b, bias, noise || zero], n: [W2, H2, OG / U] }); drop(x);
+      } else if (op === "Add" && T[X[1]]) { const s = T[X[1]]; if (s.w !== t.w || s.h !== t.h || s.c !== t.c) fail("toplama"); let on; [o, on] = act(o); put(o, t.w, t.h, t.c); const OG = Math.ceil(t.c / 4); steps.push({ p: 3, a: t.slot, a2: s.slot, b: T[o].slot, u: uni([t.w, t.h, t.w, t.h, OG, OG, 0, 0, 0, 0, on]), rest: [], n: [t.w, t.h, OG] }); drop(x); drop(X[1]);
+      } else if (op === "Mul" && num(X[1]) === .5 && i === L.length - 4) { const [a, b, c] = L.slice(i + 1); if (a[0] !== "Add" || num(a[1][1]) !== .5 || b[0] !== "Mul" || num(b[1][1]) !== 255 || c[0] !== "Clip" || num(c[1][1]) !== 0 || num(c[1][2]) !== 255 || c[2] !== m.o || t.c !== 3) fail("son"); S.w = t.w; S.h = t.h; steps.push({ p: 4, a: t.slot, u: uni([t.w, t.h]), n: [t.w, t.h, 1] }); i += 3;
+      } else fail(op);
+    }
+    const P = await pipes; await shut();
+    // x: Float32Array, piksel başına 4 sayı. Ara bellekler iş bitince geri verilir.
+    S.run = async x => { if (S.lost) throw new Error("kayip"); open(); const M = slots.map(size => dev.createBuffer({ size, usage: B.STORAGE | B.COPY_DST })), n = S.w * S.h * 4, out = dev.createBuffer({ size: n, usage: B.STORAGE | B.COPY_SRC }), read = dev.createBuffer({ size: n, usage: B.MAP_READ | B.COPY_DST });
+      try { dev.queue.writeBuffer(M[0], 0, x); let e = dev.createCommandEncoder();
+        steps.forEach((s, k) => { const c = e.beginComputePass(), l = [s.u, M[s.a], s.b === undefined ? out : M[s.b], ...(s.a2 === undefined ? s.rest || [] : [M[s.a2]])]; c.setPipeline(P[s.p]); c.setBindGroup(0, dev.createBindGroup({ layout: P[s.p].getBindGroupLayout(0), entries: l.map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(Math.ceil(s.n[0] / 8), Math.ceil(s.n[1] / 8), s.n[2]); c.end(); if (k % 12 === 11) { dev.queue.submit([e.finish()]); e = dev.createCommandEncoder(); } });
+        e.copyBufferToBuffer(out, 0, read, 0, n); dev.queue.submit([e.finish()]); const bad = shut(); await read.mapAsync(GPUMapMode.READ).catch(() => {}); await bad; return new Uint8ClampedArray(read.getMappedRange().slice(0));
+      } finally { for (const b of [...M, out, read]) b.destroy(); } };
+    S.free = () => dev.destroy(); return S;
+  }
+  return { make, graph };
 })();

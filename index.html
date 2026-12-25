@@ -1406,7 +1406,7 @@ let draft=[];
 function wipeLabels(){ const on=brushing==="wipe",n=draft.length; $("erase").textContent=!on?"Silinecek yeri boya":n?"Boyananı sil":"Vazgeç"; $("erase").setAttribute("aria-pressed",on&&n>0); $("eclear").textContent=on&&n?"Boyamayı temizle":"Silmeleri kaldır"; $("eclear").disabled=!(on&&n)&&!cur?.wipe.length; }
 const brushTip=()=>brushing==="wipe"?"Silmek istediğin her yeri boya, sonra Boyananı sil düğmesine dokun.":"Gizlemek istediğin yeri fotoğrafın üstünde boya.";
 function setBrush(on){ const was=brushing; brushing=on; draft=[]; $("paint").width=1; $("paint").hidden=!on; $("frame").classList.toggle("painting",!!on); $("zoom").disabled=!!on; if((was||on)&&cur) render(cur); if(on&&cur&&(cur.state==="done"||quiet(cur))){ $("msg").className=""; $("msg").textContent=brushTip(); } $("brush").setAttribute("aria-pressed",on==="mark"); $("brush").textContent=on==="mark"?"Boyamayı bitir":"Boyamaya başla"; wipeLabels(); if(on) setZoom(false); handles(); }
-$("brush").onclick=()=>setBrush(!brushing&&"mark"); $("erase").onclick=()=>{ if(brushing!=="wipe") return setBrush("wipe"); const s=draft; setBrush(false); if(s.length){ cur.wipe=[...cur.wipe,{s}]; changed(); } };
+$("brush").onclick=()=>setBrush(!brushing&&"mark"); $("erase").onclick=()=>{ if(brushing!=="wipe"){ AI.readyErase(); /* boyanırken model hazırlansın */ return setBrush("wipe"); } const s=draft; setBrush(false); if(s.length){ cur.wipe=[...cur.wipe,{s}]; changed(); } };
 $("eclear").onclick=()=>{ if(draft.length) return setBrush("wipe"); cur.wipe=[]; changed(); };
 $("mclear").onclick=()=>{ cur.mark.s=[]; changed(); };
 $("paint").onpointerdown=e=>{

@@ -168,13 +168,15 @@ const AI = (() => {
   }
   /* ---- Genel grafik: renklendirme ve nesne silme. Dosyaları ilk kullanımda iner. ---- */
   let R = null;
-  const loadGraph = files => nets[files[0]] ||= (async () => {
-    await start(); if (!window.GRAF) await script("graf.js"); R ||= GRAF(tf);
+  const HALF = () => { const f = new Float32Array(65536); for (let h = 0; h < 65536; h++) { const e = h >> 10 & 31, k = h & 1023; f[h] = (h & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + k / 1024) : k / 16777216); } return f; };
+  async function readGraph(files) { // dosyaları indirir, listeyi ve ağırlıkları açar
     const part = await Promise.all(files.map(async f => { const q = await fetch(f).catch(() => null); if (!q || !q.ok) throw new Error("Bu özelliğin dosyası indirilemedi. İnternete bağlanıp tekrar dene."); return new Uint8Array(await q.arrayBuffer()); }));
     const all = new Uint8Array(part.reduce((s, p) => s + p.length, 0)); let p = 0; for (const q of part) { all.set(q, p); p += q.length; }
-    const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n)), big = new Set(m.w), C = {};
-    const f = new Float32Array(h.length); for (let i = 0; i < h.length; i++) { const e = h[i] >> 10 & 31, k = h[i] & 1023; f[i] = (h[i] & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + k / 1024) : k / 16777216); }
-    p = 0; for (const i of m.w) { const s = m.c[i][0], k = s.reduce((a, b) => a * b, 1); C[i] = { t: tf.tensor(f.subarray(p, p + k), s), f: false }; p += k; } if (p !== h.length) throw new Error("Model dosyası bozuk.");
+    const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n)), f = new Float32Array(h.length), H = HALF(); for (let i = 0; i < h.length; i++) f[i] = H[h[i]]; return { m, f };
+  }
+  const loadGraph = files => nets[files[0]] ||= (async () => {
+    await start(); if (!window.GRAF) await script("graf.js"); R ||= GRAF(tf); const { m, f } = await readGraph(files), big = new Set(m.w), C = {};
+    let p = 0; for (const i of m.w) { const s = m.c[i][0], k = s.reduce((a, b) => a * b, 1); C[i] = { t: tf.tensor(f.subarray(p, p + k), s), f: false }; p += k; } if (p !== f.length) throw new Error("Model dosyası bozuk.");
     for (const i in m.c) if (!big.has(+i)) { const [s, d, int] = m.c[i]; C[i] = { t: tf.tensor(d, s, int ? "int32" : "float32"), d, f: false }; }
     for (const [op, X, , A] of m.g) if (op === "Conv") { const w = C[X[1]]; if (!w.k) { w.s = [...w.t.shape]; w.k = tf.tidy(() => tf.transpose(w.t, (A.group || 1) > 1 ? [2, 3, 0, 1] : [2, 3, 1, 0])); w.t.dispose(); } }
     return { g: m.g, o: m.o, C, graph: true };
@@ -206,8 +208,21 @@ const AI = (() => {
     gx.putImageData(g, 0, 0); return G;
   }
   // src: 512x512 kanvas, hole: silinecek yerleri 1 olan dizi. Dolgulu 512x512 kanvas döndürür.
+  const SIL = ["sil-1-1.bin", "sil-1-2.bin"]; let quickErase = null;
+  const fastErase = () => quickErase ||= (async () => {
+    if (!navigator.gpu || !await navigator.gpu.requestAdapter()) return null; if (typeof HIZLI === "undefined") await script("hizli.js"); const { m, f } = await readGraph(SIL), W = {}; let p = 0;
+    for (const i of m.w) { const s = m.c[i][0], k = s.reduce((a, b) => a * b, 1); W[i] = { s, d: f.subarray(p, p += k) }; } if (p !== f.length) throw new Error("Model dosyası bozuk.");
+    for (const i in m.c) if (!W[i]) { const [s, d] = m.c[i]; W[i] = { s, d: Float32Array.from([d].flat()) }; } return HIZLI.graph(m, W, 512);
+  })().catch(e => { quickErase = null; if (/indirilemedi|yüklenemedi/.test(e.message)) throw e; console.warn("WebGPU kullanılamadı:", e.message); quickErase = Promise.resolve(null); return null; });
+  async function eraseAny(src, hole) {
+    const g = await fastErase(); if (g && g.lost) quickErase = null; else if (g) try {
+      const N = 512 * 512, d = src.getContext("2d").getImageData(0, 0, 512, 512).data, a = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const k = hole[i] ? 0 : 1; a[i * 4] = k - .5; for (let c = 0; c < 3; c++) a[i * 4 + c + 1] = k * (d[i * 4 + c] / 127.5 - 1); }
+      const v = await g.run(a), o = canvas(src, 512, 512), x = o.getContext("2d"); for (let i = 3; i < v.length; i += 4) v[i] = d[i]; x.putImageData(new ImageData(v, 512, 512), 0, 0); return o;
+    } catch (e) { console.warn("WebGPU yarıda kaldı:", e.message); g.free(); quickErase = Promise.resolve(null); }
+    return slowErase(src, hole);
+  }
   async function erase(src, hole) {
-    const net = await loadGraph(["sil-1-1.bin", "sil-1-2.bin"]), N = 512 * 512, d = src.getContext("2d").getImageData(0, 0, 512, 512), a = new Float32Array(N * 4);
+    const net = await loadGraph(SIL), N = 512 * 512, d = src.getContext("2d").getImageData(0, 0, 512, 512), a = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) { const k = hole[i] ? 0 : 1; a[i] = k - .5; for (let c = 0; c < 3; c++) a[N * (c + 1) + i] = k * (d.data[i * 4 + c] / 127.5 - 1); }
     const [y] = await exec(net, tf.tensor(a, [1, 4, 512, 512])), v = await y.data(); y.dispose();
     for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) d.data[i * 4 + c] = v[N * c + i]; const o = canvas(src, 512, 512); o.getContext("2d").putImageData(d, 0, 0); return o;
@@ -230,6 +245,6 @@ const AI = (() => {
       }
     }
   };
-  const slow = guard(upscale);
-  return { upscale: upscaleAny, faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: guard(erase), box };
+  const slow = guard(upscale), slowErase = guard(erase);
+  return { upscale: upscaleAny, faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: eraseAny, readyErase: () => fastErase().catch(() => {}), _slowErase: slowErase, box };
 })();
