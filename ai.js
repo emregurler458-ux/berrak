@@ -33,7 +33,7 @@ const AI = (() => {
       const I = i ? 64 : 3, O = i === 33 ? 48 : 64;
       net.push({ w: take([3, 3, I, O]), b: take([O]), a: i < 33 ? take([1, 1, 64]) : null });
     }
-    take.end(); window.BERRAK_MODEL = " "; return net;
+    take.end(); window.BERRAK_MODEL = undefined; return net;
   })().catch(e => { sr = null; throw e; });
   const run = (net, px) => tf.tidy(() => {
     const x = tf.browser.fromPixels(px).toFloat().div(255).expandDims(0); let y = x;
@@ -41,6 +41,16 @@ const AI = (() => {
     y = tf.depthToSpace(y, 4, "NHWC");
     return y.add(tf.image.resizeNearestNeighbor(x, [x.shape[1] * 4, x.shape[2] * 4])).clipByValue(0, 1).squeeze([0]);
   });
+  // WebGPU olan cihazda aynı model yaklaşık 14 kat hızlı çalışır. Yoksa ya da hata verirse WebGL yolu kullanılır.
+  let quick = null; const fast = () => quick ||= (async () => {
+    if (!navigator.gpu) return null; if (typeof HIZLI === "undefined") await script("hizli.js"); if (!window.BERRAK_MODEL) await script("model.js");
+    const f = floats(window.BERRAK_MODEL); window.BERRAK_MODEL = undefined; return HIZLI.make(f);
+  })().catch(e => { console.warn("WebGPU kullanılamadı:", e.message); return null; });
+  async function upscaleAny(...a) {
+    const g = await fast(); if (g && !g.lost) try { return await g.upscale(...a.slice(0, 3)); } catch (e) { console.warn("WebGPU yarıda kaldı:", e.message); g.free(); quick = Promise.resolve(null); }
+    else if (g) quick = null; // bağlantı kopmuş: bu kez WebGL, sonrakinde yeniden dene
+    return slow(...a);
+  }
   // src: kanvas. 4 kat büyük bir kanvas döndürür. alive() false olursa durur.
   async function upscale(src, alive, step, tile) {
     const net = await loadSR(), g0 = gen;
@@ -220,5 +230,6 @@ const AI = (() => {
       }
     }
   };
-  return { upscale: guard(upscale), faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: guard(erase), box };
+  const slow = guard(upscale);
+  return { upscale: upscaleAny, faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: guard(erase), box };
 })();

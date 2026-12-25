@@ -1,6 +1,6 @@
 // Uygulama dosyaları cihazdan açılır, internet beklenmez. Yeni sürüm arka planda iner ve sonraki açılışta gelir.
-const CACHE = "berrak-8", HEAVY = "agir-1";
-const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-512.png","giris-bulanik.jpg","giris-net.jpg","kart-arka.jpg","kart-gif.jpg","kart-goz.jpg","kart-isik.jpg","kart-net.jpg","kart-renkli.jpg","kart-sabit.jpg","kart-sil.jpg","kart-urun.jpg","kart-vesika.jpg","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","depo.js","arac-duzelt.js","LICENSES.txt"];
+const CACHE = "berrak-9", HEAVY = "agir-1";
+const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-512.png","giris-bulanik.jpg","giris-net.jpg","kart-arka.jpg","kart-gif.jpg","kart-goz.jpg","kart-isik.jpg","kart-net.jpg","kart-renkli.jpg","kart-sabit.jpg","kart-sil.jpg","kart-urun.jpg","kart-vesika.jpg","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","depo.js","arac-duzelt.js","hizli.js","LICENSES.txt"];
 // Yapay zeka dosyaları açılışı bekletmesin diye ayrı iner ve sürümler arasında silinmez
 const BIG = ["tf.min.js","model.js","model-yuz.js","model-arka.js"];
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
