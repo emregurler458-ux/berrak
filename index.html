@@ -8,11 +8,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Berrak">
-<title>Berrak: fotoğraf ve video netleştirici</title>
+<meta name="apple-mobile-web-app-title" content="Son Dokunuş">
+<title>Son Dokunuş: fotoğraf ve video netleştirici</title>
 <style>
 :root{
-  --ink:#0d1b1f; --deep:#132a2f; --panel:#193539; --line:#35565a;
+  --ink:#0b1719; --deep:#112427; --panel:#1b3639; --line:#2c4b4e;
   --text:#f3efe4; --soft:#b4c6c1; --sun:#f4b545; --sun-ink:#2a1b02; --bad:#ffab94;
   --display:Bahnschrift,"DIN Alternate","Segoe UI Variable Display","Segoe UI",sans-serif;
   --body:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
@@ -26,12 +26,14 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 h1,h2{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance}
 p{margin:0}
-.btn{border:0;border-radius:8px;padding:12px 22px;background:var(--sun);color:var(--sun-ink);font-weight:600}
+.btn{border:0;border-radius:12px;padding:12px 22px;background:var(--sun);color:var(--sun-ink);font-weight:600;transition:background-color .15s,transform .1s}
+.btn:active:not(:disabled),.tools button:active:not(:disabled){transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .btn:hover{background:#ffc862}
 .btn.alt{background:none;color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
 .btn.alt:hover{background:var(--panel)}
 .btn:disabled{opacity:.45;cursor:default}
-.logo{font:600 26px/1 var(--display);background:none;border:0;padding:4px 0}
+.logo{font:600 26px/1 var(--display);letter-spacing:-.01em;background:none;border:0;padding:4px 0}
 
 /* Karşılaştırma */
 .compare{position:relative;overflow:hidden;--x:50%;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
@@ -41,11 +43,12 @@ p{margin:0}
 .compare .before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
 .compare .layer>*{width:100%;height:100%;display:block}
 .compare::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:3px;margin-left:-1.5px;background:var(--text);pointer-events:none}
+.compare::before{content:"";position:absolute;z-index:1;left:var(--x);top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:var(--text) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b1719' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 7-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center/22px no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none}
 .compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
 .compare:focus-within{outline:3px solid var(--sun);outline-offset:-3px}
-.tag{position:absolute;top:16px;padding:5px 12px;border-radius:6px;background:rgba(9,20,23,.78);font-size:14px;pointer-events:none}
+.tag{position:absolute;top:16px;padding:5px 12px;border-radius:99px;background:rgba(9,20,23,.72);font-size:14px;pointer-events:none}
 .tag.l{left:16px}.tag.r{right:16px}
-.busy .tag,.busy.compare::after,.busy .before{display:none}
+.busy .tag,.busy.compare::after,.busy.compare::before,.busy .before{display:none}
 
 /* Giriş */
 #home{display:grid;grid-template-columns:1fr 1fr;min-height:100svh}
@@ -64,8 +67,8 @@ h1{font-size:clamp(36px,4.3vw,62px);line-height:1.06}
 #work{max-width:1400px;margin:auto;padding:22px clamp(16px,3vw,40px) 40px}
 .bar{display:flex;align-items:center;gap:12px;margin-bottom:20px}
 .bar .logo{margin-right:auto}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px}
-.stage{display:grid;place-items:center;background:#091417;border-radius:14px;min-height:320px;overflow:hidden}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:24px;align-items:start}
+.stage{display:grid;place-items:center;background:#070f11;border-radius:18px;min-height:320px;overflow:hidden}
 #frame{width:min(100%,calc(68vh*var(--ar,1.5)));aspect-ratio:var(--ar,1.5)}
 #frame .layer>*{object-fit:fill;transform:scale(var(--z,1));transform-origin:var(--ox,50%) var(--oy,50%)}
 .play{display:flex;gap:14px;align-items:center;margin-top:12px}
@@ -76,27 +79,34 @@ progress::-webkit-progress-bar{background:var(--panel);border-radius:3px}
 progress::-webkit-progress-value{background:var(--sun);border-radius:3px}
 .err{color:var(--bad)}
 .strip{display:flex;gap:10px;overflow-x:auto;padding:6px}
-.strip button{flex:none;width:92px;height:68px;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--panel);position:relative;font-size:13px}
+.strip button{flex:none;width:92px;height:68px;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--panel);position:relative;font-size:13px}
 .strip button[aria-current=true]{box-shadow:0 0 0 3px var(--sun)}
 .strip img{width:100%;height:100%;object-fit:cover;display:block}
 .strip span{position:absolute;left:0;right:0;bottom:0;background:rgba(9,20,23,.82);padding:1px 4px;font-size:12px}
-.side h2{font-size:21px;overflow-wrap:anywhere}
-.dims{color:var(--soft);margin:6px 0 24px;font-variant-numeric:tabular-nums}
+.side{background:var(--deep);border-radius:18px;padding:20px}
+.side h2{font-size:20px;overflow-wrap:anywhere}
+.dims{color:var(--soft);margin:4px 0 18px;font-size:15px;font-variant-numeric:tabular-nums}
 .ctl{display:block;margin-bottom:20px}
 .ctl span{display:flex;justify-content:space-between}
 .ctl output{color:var(--soft);font-variant-numeric:tabular-nums}
+/* Kaydırıcı: --a ve --b dolu kısmın iki ucu, paintRange ayarlar */
 input[type=range]{width:100%;accent-color:var(--sun)}
-fieldset{border:0;padding:0;margin:0 0 26px}
+.ctl input[type=range],.play input{appearance:none;-webkit-appearance:none;height:30px;margin:0;border-radius:99px;cursor:pointer;background:linear-gradient(90deg,#2c4b4e var(--a,0%),var(--sun) var(--a,0%) var(--b,0%),#2c4b4e var(--b,0%)) center/100% 6px no-repeat}
+.ctl input[type=range]::-webkit-slider-thumb,.play input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--text);border:5px solid var(--sun);box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.ctl input[type=range]::-moz-range-thumb,.play input::-moz-range-thumb{box-sizing:border-box;width:22px;height:22px;border-radius:50%;background:var(--text);border:5px solid var(--sun)}
+.ctl input[type=range]:disabled{opacity:.4;cursor:default}
+fieldset{border:0;padding:0;margin:0 0 26px;min-width:0}
 legend{padding:0;margin-bottom:8px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:4px;border-radius:14px;background:var(--ink)}
 .seg label{position:relative}
 .seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.seg span{display:block;text-align:center;padding:9px;border-radius:8px;background:var(--panel)}
+.seg span{display:block;text-align:center;padding:8px 6px;border-radius:10px;color:var(--soft);font-size:15px;transition:background-color .15s,color .15s}
+.seg label:hover input:not(:checked):not(:disabled)+span{color:var(--text);background:var(--deep)}
 .seg input:checked+span{background:var(--text);color:var(--ink);font-weight:600}
 .seg input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2px}
 .acts{display:grid;gap:10px}
 .tools{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.tools button{border:0;border-radius:8px;padding:9px 6px;background:var(--panel)}
+.tools button{border:0;border-radius:12px;padding:10px 6px;background:var(--panel);font-size:15px;transition:background-color .15s}
 .tools button:hover:not(:disabled){background:var(--line)}
 .tools button:disabled{opacity:.45;cursor:default}
 #cropper{position:relative;width:min(100%,calc(68vh*var(--ar,1.5)));aspect-ratio:var(--ar,1.5);overflow:hidden}
@@ -117,21 +127,35 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
 #stickers button.drag{color:#000}
 #paint{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
 .icon{padding:12px 16px}
-.tabs{grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:22px}
-.tabs span{padding-left:2px!important;padding-right:2px!important;font-size:15px}
+.tabs{grid-template-columns:repeat(4,1fr);margin-bottom:20px}
+.tabs svg{display:block;width:22px;height:22px;margin:0 auto 3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.five{grid-template-columns:repeat(5,auto)}.five span{white-space:nowrap;font-size:clamp(12px,3.6vw,13.5px);padding-left:1px;padding-right:1px}
+#presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#presets button{padding:0 0 7px;overflow:hidden;font-size:13px;background:var(--panel)}
+#presets canvas{display:block;width:100%;aspect-ratio:1.15;object-fit:cover;background:var(--ink);margin-bottom:6px}
+#presets button[aria-pressed=true]{background:var(--sun);color:var(--sun-ink);box-shadow:0 0 0 2px var(--sun)}
+#frame{container-type:inline-size}
+@container (max-width:190px){.tag{display:none}}
+.checker{background:repeating-conic-gradient(#c9d1cf 0 25%,#eef1f0 0 50%) 0 0/20px 20px}
+.bar svg{display:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.side input[type=color]{width:56px;height:40px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+.tabs span{padding-left:2px!important;padding-right:2px!important;font-size:13px;line-height:1.3}
 .four{grid-template-columns:repeat(4,1fr)}
 .side .hint{color:var(--soft);font-size:15px;margin:-6px 0 18px}
-.side input[type=text]{width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--deep);font-size:16px}
+.side input[type=text]{width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink);font-size:16px}
 .check{display:flex;gap:10px;align-items:center;margin-bottom:20px}
-.check input{width:20px;height:20px;accent-color:var(--sun)}
+.check{cursor:pointer}
+.check input{appearance:none;-webkit-appearance:none;order:1;margin:0 0 0 auto;flex:none;position:relative;width:46px;height:28px;border-radius:99px;background:var(--line);cursor:pointer;transition:background-color .15s}
+.check input::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--text);transition:transform .15s}
+.check input:checked{background:var(--sun)}.check input:checked::after{transform:translateX(18px)}.check input:disabled{opacity:.45}
 .cropbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .cropbar .seg{grid-template-columns:repeat(5,auto);margin-right:auto}
-.cropbar .seg span{padding:9px 14px}
+.cropbar .seg{background:var(--deep)}.cropbar .seg span{padding:9px 14px}
 @media(pointer:coarse){
   #box button{width:48px;height:48px;margin:-24px}
   #box button::before{inset:14px}
   .tools button,.seg span{padding-top:12px;padding-bottom:12px}
-  input[type=range]{min-height:32px}
+  .ctl input[type=range],.play input{height:36px}
 }
 @media(max-width:900px){
   .icon{padding:10px 11px;font-size:15px}
@@ -139,17 +163,53 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
   #work{padding:max(12px,env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
   .intro{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
   .bar{margin-bottom:12px}
-  .stage{min-height:200px}
-  #frame,#cropper{width:min(100%,calc(52svh*var(--ar,1.5)))}
-  .cols{gap:16px}
   .cropbar .seg{width:100%}
   .cropbar .seg span{padding-left:6px;padding-right:6px}
   .cropbar .btn{flex:1}
-  #home{grid-template-columns:1fr}
-  #hero{min-height:42vh}
-  .intro{padding-top:20px}
-  .pitch{padding:28px 0}
-  .cols{grid-template-columns:1fr}
+  #home{grid-template-columns:1fr;grid-template-rows:minmax(38svh,1fr) auto}
+  #hero{min-height:0}
+  #hero .layer canvas{position:absolute;inset:0}
+  .intro{position:relative;margin-top:-26px;border-radius:26px 26px 0 0;background:var(--ink);padding-top:26px}
+  .pitch{padding:18px 0 8px;margin:0;max-width:none}
+  .pitch>p{margin:12px 0 22px;font-size:17px}
+  h1{font-size:clamp(30px,8.6vw,46px)}
+  .drop{border:0;padding:0;background:none}.drop .btn{width:100%;padding:16px;font-size:18px;border-radius:16px}.drop p{display:none}
+  .pitch>p.private{margin:14px 0 0;font-size:14px;text-align:center}
+  /* Telefon: sayfa kaymaz. Fotoğraf üstte hep görünür, ayarlar altta kendi içinde kayar. */
+  #work:not([hidden]){display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;padding:max(8px,env(safe-area-inset-top)) 0 0}
+  .bar{margin:0;padding:0 10px 8px;gap:6px;flex:none}
+  .bar .logo{font-size:20px;text-align:left;min-width:0}
+  .bar .btn{padding:0 18px;height:44px;border-radius:99px;font-size:15px;white-space:nowrap}
+  .bar .icon{width:44px;padding:0;display:grid;place-items:center;background:var(--deep);box-shadow:none}
+  .bar svg{display:block}.bar .icon span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .cols{flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .cols>section{flex:1;min-height:0;display:flex;flex-direction:column}
+  .stage{position:relative;flex:1;min-height:0;border-radius:0;container-type:size}
+  #frame,#cropper{width:min(100cqw,100cqh*var(--ar,1.5))}
+  .stage #zoom{position:absolute;right:8px;bottom:8px;padding:8px 14px;font-size:13px;border-radius:99px;box-shadow:none;background:rgba(9,20,23,.72);z-index:1}
+  .tag{top:8px;padding:3px 9px;font-size:12px}.tag.l{left:8px}.tag.r{right:8px}
+  .status{min-height:0;margin:0;padding:5px 12px;font-size:13px;line-height:1.35}
+  #msg{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #msg.err{-webkit-line-clamp:4}
+  progress{margin-top:4px;height:4px}
+  .play{margin:0;padding:6px 10px 0;gap:8px}.play .btn{padding:9px 10px;font-size:14px}
+  .strip{padding:4px 10px;gap:6px;flex:none;scrollbar-width:none}.strip button{width:58px;height:44px;border-radius:10px}.strip span{font-size:10px}
+  .cropbar{margin:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  .side{flex:none;display:flex;flex-direction:column;background:var(--deep);border-radius:22px 22px 0 0;padding:0;overflow:hidden}
+  .cropping #zoom,.cropping .side,.cropping .strip,.cropping .status,.cropping .bar{display:none}
+  .side>h2,.side>.dims{display:none}
+  .panels{order:1;height:clamp(150px,29vh,270px);height:clamp(150px,29dvh,270px);overflow-y:auto;overscroll-behavior:contain;padding:18px 16px 4px;scrollbar-width:none}
+  .tabs{order:2;display:flex;gap:0;margin:0;border-radius:0;background:var(--deep);padding:4px 4px calc(4px + env(safe-area-inset-bottom));overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+  .tabs label{flex:1 0 auto}.side .tabs span{font-size:11px;padding:8px 4px 7px!important;white-space:nowrap;border-radius:14px}
+  .side .tabs input:checked+span{background:var(--panel);color:var(--sun)}
+  .cols>section{padding-bottom:4px}
+  .ctl{margin-bottom:8px}fieldset{margin-bottom:14px}.check{margin-bottom:12px}
+  #presets{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:3px 16px}#presets button{flex:none;width:82px}
+  .tools.emoji{grid-template-columns:repeat(auto-fill,minmax(38px,1fr))}
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:520px){
+  .cols{flex-direction:row}.side{width:min(46vw,340px);border-radius:22px 0 0 22px}
+  .panels{flex:1;height:auto;min-height:0}
 }
 </style>
 </head>
@@ -164,10 +224,10 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
     <input type="range" min="0" max="100" step="0.1" value="50" aria-label="Öncesi ve sonrası örneğini karşılaştır">
   </div>
   <div class="intro">
-    <div class="logo">Berrak</div>
+    <div class="logo">Son Dokunuş</div>
     <div class="pitch">
       <h1>Bulanık fotoğraf ve videoları netleştir</h1>
-      <p>Dosyanı seç. Berrak kumlanmayı azaltır, ayrıntıları keskinleştirir ve soluk renkleri toparlar.</p>
+      <p>Dosyanı seç. Son Dokunuş kumlanmayı azaltır, ayrıntıları keskinleştirir ve soluk renkleri toparlar.</p>
       <div class="drop">
         <button class="btn" data-pick>Dosya seç</button>
         <p>veya fotoğraf ve videolarını buraya bırak</p>
@@ -179,10 +239,10 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
 
 <main id="work" hidden>
   <div class="bar">
-    <button class="logo" id="goHome">Berrak</button>
-    <button class="btn alt icon" id="undo">Geri al</button>
-    <button class="btn alt icon" id="redo">Yinele</button>
-    <button class="btn alt icon" data-pick>Dosya ekle</button>
+    <button class="logo" id="goHome">Son Dokunuş</button>
+    <button class="btn alt icon" id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Geri al</span></button>
+    <button class="btn alt icon" id="redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>Yinele</span></button>
+    <button class="btn alt icon" data-pick><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Dosya ekle</span></button>
   </div>
   <div class="cols">
     <section>
@@ -222,13 +282,15 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
       <h2 id="name"></h2>
       <p class="dims" id="dims"></p>
       <div class="seg tabs" role="group" aria-label="Araçlar">
-        <label><input type="radio" name="tab" value="net" checked><span>Netlik</span></label>
-        <label><input type="radio" name="tab" value="renk"><span>Renk</span></label>
-        <label><input type="radio" name="tab" value="duzen"><span>Düzen</span></label>
-        <label><input type="radio" name="tab" value="yazi"><span>Ekle</span></label>
-        <label><input type="radio" name="tab" value="cikti"><span>Çıktı</span></label>
+        <label><input type="radio" name="tab" value="net" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM19 16v5M16.5 18.5h5"/></svg>Netlik</span></label>
+        <label><input type="radio" name="tab" value="renk"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5s6 6.3 6 10.5a6 6 0 0 1-12 0c0-4.2 6-10.5 6-10.5zM12 17a3 3 0 0 1-3-3"/></svg>Renk</span></label>
+        <label id="tYuz"><input type="radio" name="tab" value="yuz"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.6M15 10v.6M8.7 14.3a4.2 4.2 0 0 0 6.6 0"/></svg>Yüz</span></label>
+        <label id="tArka"><input type="radio" name="tab" value="arka"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="m4 17 5-5 4 4 2.5-2.5 4.5 4.5"/><circle cx="15.5" cy="9" r="1.3"/></svg>Arka plan</span></label>
+        <label><input type="radio" name="tab" value="duzen"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></svg>Düzen</span></label>
+        <label><input type="radio" name="tab" value="yazi"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>Ekle</span></label>
+        <label><input type="radio" name="tab" value="cikti"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/></svg>Çıktı</span></label>
       </div>
-      <div data-p="net">
+      <div class="panels"><div data-p="net">
         <div id="aibox"><label class="check" style="margin-bottom:8px"><input id="ai" type="checkbox"> Yapay zeka ile netleştir</label>
           <p class="hint" style="margin:0 0 18px">Daha iyi sonuç verir ama yavaştır. Olmayan ayrıntıyı tahmin eder, yüzler değişebilir.</p>
           <label class="ctl" id="aikbox"><span>Yapay zeka gücü <output></output></span><input data-k="aik" type="range" min="0" max="100"></label></div>
@@ -238,12 +300,22 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
         <fieldset><legend>Büyütme</legend><div class="seg "><label><input type="radio" name="scale" value="1"><span>1×</span></label><label><input type="radio" name="scale" value="2"><span>2×</span></label><label><input type="radio" name="scale" value="4"><span>4×</span></label></div></fieldset>
       </div>
       <div data-p="renk" hidden>
-        <fieldset><legend>Filtreler</legend><div class="tools three" id="presets"></div></fieldset>
+        <fieldset><legend>Filtreler</legend><div class="tools" id="presets"></div></fieldset>
         <label class="ctl"><span>Parlaklık <output></output></span><input data-k="br" type="range" min="-100" max="100"></label>
         <label class="ctl"><span>Kontrast <output></output></span><input data-k="ct" type="range" min="-100" max="100"></label>
         <label class="ctl"><span>Doygunluk <output></output></span><input data-k="sa" type="range" min="-100" max="100"></label>
         <label class="ctl"><span>Sıcaklık <output></output></span><input data-k="te" type="range" min="-100" max="100"></label>
         <label class="ctl"><span>Kenar karartma <output></output></span><input data-k="vi" type="range" min="0" max="100"></label>
+      </div>
+      <div data-p="yuz" hidden>
+        <fieldset><legend>Fotoğraftaki yüzler</legend><div class="seg five"><label><input type="radio" name="face" value="none"><span>Aynı</span></label><label><input type="radio" name="face" value="sharp"><span>Netleştir</span></label><label><input type="radio" name="face" value="pixel"><span>Mozaik</span></label><label><input type="radio" name="face" value="blur"><span>Bulanık</span></label><label><input type="radio" name="face" value="black"><span>Kapat</span></label></div></fieldset>
+        <label class="ctl"><span>Göz altı düzeltme <output></output></span><input data-k="eye" type="range" min="0" max="100"></label>
+        <p class="hint">Göz altı düzeltme morluğu açar, torbaları yumuşatır. Yüzler otomatik bulunur. Netleştirme, olmayan ayrıntıyı tahmin eder. Gizlerken sonucu kontrol et, kaçan yüzü Ekle bölümündeki sansür fırçasıyla kapat.</p>
+      </div>
+      <div data-p="arka" hidden>
+        <fieldset><legend>Arka plan</legend><div class="seg five"><label><input type="radio" name="bg" value="none"><span>Aynı</span></label><label><input type="radio" name="bg" value="sharp"><span>Netleştir</span></label><label><input type="radio" name="bg" value="blur"><span>Bulanık</span></label><label><input type="radio" name="bg" value="clear"><span>Sil</span></label><label><input type="radio" name="bg" value="color"><span>Düz renk</span></label></div></fieldset>
+        <label class="ctl" id="bgcbox"><span>Renk</span><input id="bgc" type="color"></label>
+        <p class="hint">Öndeki kişi veya nesne otomatik ayrılır. Sil seçeneği saydam PNG verir. Saç gibi ince kenarlarda küçük hatalar olabilir.</p>
       </div>
       <div data-p="duzen" hidden>
         <fieldset id="edit"><div class="tools">
@@ -280,7 +352,7 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
         <label class="ctl"><span>Kalite <output></output></span><input data-k="q" type="range" min="40" max="100"></label>
         <p class="hint">Yüksek kalite daha büyük dosya demektir. PNG her zaman kayıpsızdır.</p>
       </div>
-      <div class="acts">
+      <div class="acts" id="acts">
         <button class="btn" id="run" hidden>Videoyu işle</button>
         <button class="btn" id="save">İndir</button>
         <button class="btn alt" id="studio">Stüdyoda düzenle</button>
@@ -289,7 +361,7 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:14px}
         <button class="btn alt" id="saveAll" hidden>Hepsini indir</button>
         <button class="btn alt" id="zoom" aria-pressed="false">Yakınlaştır</button>
         <button class="btn alt" id="clear">Tüm ayarları sıfırla</button>
-      </div>
+      </div></div>
     </aside>
   </div>
 </main>
@@ -333,7 +405,7 @@ void main(){
     if(x>0&&x<3&&y>0&&y<3){mn=min(mn,q);mx=max(mx,q);} }
   o=vec4(clamp(a,mn-.02,mx+.02),1);
 }`;
-const FINISH = HEAD + `uniform float s,col,sc,sg,br,ct,sa,te,vi; uniform vec3 lv; // lv: siyah, beyaz, gama
+const FINISH = HEAD + `uniform float s,col,sc,sg,br,ct,sa,te,vi; uniform vec3 lv; uniform vec4 vr; // vr: parçanın bütündeki yeri; lv: siyah, beyaz, gama
 const vec3 Y=vec3(.299,.587,.114);
 float l(vec2 q){ return dot(texture(t,q/inS).rgb,Y); }
 void main(){
@@ -354,7 +426,7 @@ void main(){
   q=(q-.5)*(1.+ct*(ct>0.?.9:.6))+.5;
   q*=vec3(1.+.18*te,1.+.02*te,1.-.18*te);
   q=mix(vec3(dot(q,Y)),q,1.+sa);
-  q*=1.-vi*smoothstep(.3,.85,length(p/outS-.5)*1.2);
+  q*=1.-vi*smoothstep(.3,.85,length(p/outS*vr.zw+vr.xy-.5)*1.2);
   o=vec4(clamp(q,0.,1.),1);
 }`;
 
@@ -405,7 +477,7 @@ class Engine{
     const up=W!==w||H!==h; if(up) this.size(this.b,W,H); else this.size(this.b,1,1);
     const L=[{p:this.p.d,i:this.src,fb:this.a.fb,iw:w,ih:h,w,h,u:{s:set.noise,sg:levels[3]}}];
     if(up) L.push({p:this.p.u,i:this.a.t,fb:this.b.fb,iw:w,ih:h,w:W,h:H,u:{}});
-    L.push({p:this.p.f,i:up?this.b.t:this.a.t,fb:null,iw:W,ih:H,w:W,h:H,u:{s:set.sharp,col:set.color,sc:W/w,sg:levels[3],br:set.br,ct:set.ct,sa:set.sa,te:set.te,vi:set.vi},lv:levels.slice(0,3)});
+    L.push({p:this.p.f,i:up?this.b.t:this.a.t,fb:null,iw:W,ih:H,w:W,h:H,u:{s:set.sharp,col:set.color,sc:W/w,sg:levels[3],br:set.br,ct:set.ct,sa:set.sa,te:set.te,vi:set.vi},lv:levels.slice(0,3),vr:set.vr||[0,0,1,1]});
     return L;
   }
   bind(q){
@@ -413,7 +485,7 @@ class Engine{
     gl.bindTexture(gl.TEXTURE_2D,q.i);
     gl.uniform2f(q.p.u("inS"),q.iw,q.ih); gl.uniform2f(q.p.u("outS"),q.w,q.h);
     for(const k in q.u) gl.uniform1f(q.p.u(k),q.u[k]);
-    if(q.lv) gl.uniform3fv(q.p.u("lv"),q.lv);
+    if(q.lv){ gl.uniform3fv(q.p.u("lv"),q.lv); gl.uniform4fv(q.p.u("vr"),q.vr); }
   }
   check(){
     const gl=this.gl;
@@ -470,12 +542,12 @@ function grain(source,w,h){
 /* ---------- Dosyalar ---------- */
 const items=[]; let cur=null, chain=Promise.resolve();
 const LOOK={br:0,ct:0,sa:0,te:0,vi:0};
-const START={sharp:.55,noise:.35,color:.5,scale:2,fmt:"auto",q:.95,ai:false,aik:.85,...LOOK},defaults={...START};
+const START={sharp:.55,noise:.35,color:.5,scale:2,fmt:"auto",q:.95,ai:false,aik:.85,eye:0,face:"none",bg:"none",bgc:"#ffffff",...LOOK},defaults={...START};
 const PRESETS={"Yok":{},"Canlı":{ct:.2,sa:.35},"Sıcak":{te:.45,sa:.1,br:.05},"Soğuk":{te:-.45,ct:.1},
   "Siyah beyaz":{sa:-1,ct:.25},"Eski film":{sa:-.35,te:.4,ct:-.2,vi:.5},"Sinema":{ct:.3,sa:-.15,te:-.12,vi:.4},"Yumuşak":{ct:-.25,br:.15,sa:-.1},"Gece":{br:.5,ct:.1,sa:.1}};
 const newText=()=>({t:"",size:.08,pos:"bottom",col:"#ffffff"});
 const touch=matchMedia("(pointer:coarse)").matches;
-const PHOTO_MAX=touch?16e6:32e6, VIDEO_SIDE=1920;
+const PHOTO_MAX=touch?12.6e6:32e6, VIDEO_SIDE=1920;
 const isVideo=f=>f.type.startsWith("video/")||/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(f.name);
 const isPhoto=f=>f.type.startsWith("image/")||/\.(jpe?g|png|webp|bmp|gif|avif|heic)$/i.test(f.name);
 
@@ -571,20 +643,26 @@ function enqueue(it){
       const k=Math.min(1,e.max/Math.max(bmp.width,bmp.height),Math.sqrt((touch?PHOTO_MAX:64e6)/(bmp.width*bmp.height)));
       it.shrunk=k<1;
       if(k<1){ const s=await createImageBitmap(bmp,{resizeWidth:Math.max(1,bmp.width*k|0),resizeHeight:Math.max(1,bmp.height*k|0),resizeQuality:"high"}); bmp.close(); bmp=s; }
-      it.w=bmp.width; it.h=bmp.height; render(it);
+      it.w=bmp.width; it.h=bmp.height;
       // Saydam alanlar siyaha dönmesin diye beyaz zemine oturt
       let base=bmp;
       if(!/jpe?g|bmp/i.test(it.file.type||it.file.name)){ base=document.createElement("canvas"); base.width=it.w; base.height=it.h;
         const x=base.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,it.w,it.h); x.drawImage(bmp,0,0); }
+      if(!it.still){ // hızlı ön izleme ve otomatik bulma bu küçük kopyayla çalışır
+        it.still=place(base,it.w,it.h,newGeo(),undefined,Math.min(1,1400/Math.max(it.w,it.h)));
+        it.thumb=place(it.still,it.still.width,it.still.height,newGeo(),undefined,Math.min(1,200/Math.max(it.still.width,it.still.height))).toDataURL("image/jpeg",.7);
+        // Telefonda zaten büyük fotoğrafı büyütmek yalnızca yavaşlatır
+        if(touch&&it.w*it.h>5e6&&it.hist.length===1&&it.set.scale===START.scale){ it.set.scale=1; it.hist=[snap(it)]; it.hi=0; }
+      }
+      render(it);
       const [W,H]=outSize(it,PHOTO_MAX,e.max),set={...it.set},text=decoOf(it);
       const edited=!plain(it.geo),[w,h]=dims(it); let src=edited?place(base,it.w,it.h,it.geo):base;
-      const before=edited?await new Promise(r=>src.toBlob(r,"image/jpeg",.92)):null;
+      const S0=it.still,view=touch?place(S0,S0.width,S0.height,it.geo):edited?src:null;
+      const before=view?await new Promise(r=>view.toBlob(r,"image/jpeg",.92)):null;
       if(it.mark.s.length){ const q=censor(base,it.w,it.h,it.mark); src=edited?place(q,it.w,it.h,it.geo):q; }
-      let S=src,sw=w,sh=h,use=set;
-      if(set.ai){ S=await smart(it,src,w,h,W,H,set.aik,()=>v===it.ver); if(!S) return; sw=S.width; sh=S.height; use={...set,noise:0,sharp:set.sharp*.35}; }
-      await e.still(S,sw,sh,W,H,use,measure(S,sw,sh),p=>{it.p=set.ai?.95+p*.05:p;progress(it)}); it.left=null;
-      const res=hasDeco(text)?stamp(e.canvas,W,H,text):e.canvas;
-      const type="image/"+(set.fmt!=="auto"?set.fmt:/png/i.test(it.file.type)?"png":"jpeg");
+      const res0=await develop(it,src,w,h,W,H,set,()=>v===it.ver); if(!res0) return; it.left=null;
+      const res=hasDeco(text)?stamp(res0,W,H,text):res0;
+      const type="image/"+(set.bg==="clear"?(set.fmt==="webp"?"webp":"png"):set.fmt!=="auto"?set.fmt:/png/i.test(it.file.type)?"png":"jpeg");
       const blob=await new Promise(r=>res.toBlob(r,type,set.q));
       if(!blob) throw new Error("Sonuç kaydedilemedi. Daha düşük bir büyütme seç.");
       if(v!==it.ver) return;
@@ -595,15 +673,106 @@ function enqueue(it){
     finally{ bmp&&bmp.close(); }
   });
 }
+// Yüzleri ve öndeki kişiyi bulur. Ayar değişince yeniden aranmasın diye sonucu dosyayla birlikte saklar.
+const spot=it=>JSON.stringify(it.geo);
+async function scene(it,set){
+  const key=spot(it); if(it.scene?.key!==key) it.scene={key}; const q=it.scene,S=it.still;
+  const look=()=>place(S,S.width,S.height,it.geo), say=m=>{ if(it===cur) $("msg").textContent=m; };
+  if((set.face!=="none"||set.eye>0)&&!q.faces){ say("Yüzler aranıyor"); q.faces=await AI.faces(look()); }
+  if(set.bg!=="none"&&q.mask===undefined){ say("Öndeki kişi veya nesne ayrılıyor"); q.mask=await AI.subject(look()); }
+  return q;
+}
+const newCanvas=(w,h)=>{ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); const x=c.getContext("2d"); x.imageSmoothingQuality="high"; return [c,x]; };
+function hideFaces(src,w,h,faces,kind){
+  const [c,x]=newCanvas(w,h); x.drawImage(src,0,0,w,h);
+  for(const f of faces){
+    const fw=f.w*w*1.35,fh=f.h*h*1.35,l=(f.x+f.w/2)*w-fw/2,t=(f.y+f.h*.46)*h-fh/2; x.save(); x.beginPath(); x.ellipse(l+fw/2,t+fh/2,fw/2,fh/2,0,0,7);
+    if(kind==="black"){ x.fillStyle="#000"; x.fill(); }
+    else{ const n=kind==="pixel"?8:5,[s,y]=newCanvas(n,Math.max(n,n*fh/fw)); y.drawImage(c,l,t,fw,fh,0,0,s.width,s.height); // yüzden geriye yalnızca birkaç renk kalır, geri çevrilemez
+      if(kind==="blur"){ y.globalCompositeOperation="destination-over"; y.fillStyle="#777"; y.fillRect(0,0,99,99); }
+      x.clip(); x.imageSmoothingEnabled=kind==="blur"; x.drawImage(s,l,t,fw,fh); }
+    x.restore(); }
+  return c;
+}
+// Göz altı: morluğu yanağın rengine yaklaştırır, torbanın gölgesini yumuşatır, cilt dokusunu korur.
+// c: kanvas (yerinde değişir), R: kanvasın fotoğraftaki yeri (oran)
+function eyeFix(c,faces,s,R={x:0,y:0,w:1,h:1}){
+  const W=c.width,H=c.height,x=c.getContext("2d",{willReadFrequently:true}),at=p=>[(p[0]-R.x)/R.w*W,(p[1]-R.y)/R.h*H];
+  for(const f of faces){
+    const [a,b,,m1,m2]=f.pts.map(at),d=Math.hypot(b[0]-a[0],b[1]-a[1]); if(d<16) continue;
+    const u=[(b[0]-a[0])/d,(b[1]-a[1])/d]; let v=[-u[1],u[0]]; if(((m1[0]+m2[0]-a[0]-b[0])*v[0]+(m1[1]+m2[1]-a[1]-b[1])*v[1])<0) v=[-v[0],-v[1]];
+    for(const [e,side] of [[a,-1],[b,1]]){
+      const cx=e[0]+v[0]*.3*d,cy=e[1]+v[1]*.3*d,r=.46*d,l=Math.max(0,Math.floor(cx-r)),t=Math.max(0,Math.floor(cy-r)),w=Math.min(W,Math.ceil(cx+r))-l,h=Math.min(H,Math.ceil(cy+r))-t; if(w<8||h<8) continue;
+      const id=x.getImageData(l,t,w,h),D=id.data,n=w*h,M=new Float32Array(n),A=new Float32Array(n),ref=[0,0,0]; let rn=0;
+      const soft=(q,lo,hi)=>{ q=clamp((q-lo)/(hi-lo),0,1); return q*q*(3-2*q); };
+      for(let i=0;i<n;i++){ const X=(l+i%w-e[0])/d,Y=(t+(i/w|0)-e[1])/d,p=X*u[0]+Y*u[1],q=X*v[0]+Y*v[1]; // p: göz boyunca, q: aşağı doğru
+        const lid=.1-.5*p*p, k=((p+side*-.02)/.27)**2+((q-.22)/.15)**2; // lid: alt kapağın altı
+        M[i]=q>lid?1:0; A[i]=(1-soft(k,.35,1))*soft(q,lid,lid+.05);
+        const z=((p-side*.02)/.14)**2+((q-.5)/.08)**2; if(z<1){ for(let j=0;j<3;j++) ref[j]+=D[i*4+j]; rn++; } }
+      if(rn<4) continue; for(let j=0;j<3;j++) ref[j]/=rn;
+      const blur=(g,rad)=>AI.box(AI.box(g,w,h,rad),w,h,rad),r1=Math.max(1,Math.round(d*.012)),r2=Math.max(2,Math.round(d*.06)),n1=blur(M,r1),n2=blur(M,r2),I=[],S=[],L=[];
+      for(let j=0;j<3;j++){ const g=I[j]=new Float32Array(n),m=new Float32Array(n); for(let i=0;i<n;i++){ g[i]=D[i*4+j]; m[i]=g[i]*M[i]; } S[j]=blur(m,r1); L[j]=blur(m,r2); }
+      const Y3=(p,q,z)=>p*.299+q*.587+z*.114,ry=Y3(...ref);
+      for(let i=0;i<n;i++){ if(A[i]<=0||!M[i]) continue; const k=A[i],lo=[0,1,2].map(j=>L[j][i]/Math.max(.001,n2[i])),ly=Y3(...lo),up=clamp((ry-ly)*.8*s,0,56*s);
+        for(let j=0;j<3;j++){ const sm=S[j][i]/Math.max(.001,n1[i]),tint=((ref[j]-ry)-(lo[j]-ly))*.7*s,out=lo[j]+up+tint+(sm-lo[j])*(1-.7*s)+(I[j][i]-sm); D[i*4+j]=I[j][i]+(out-I[j][i])*k; } }
+      x.putImageData(id,l,t); } }
+  return c;
+}
+// Yalnızca yüzlerin olduğu parçaları yapay zekadan geçirir, bütün fotoğrafı işlemekten çok daha hızlıdır
+async function facePatches(it,src,w,h,faces,alive,quick){
+  const q=it.scene,key=spot(it)+JSON.stringify(it.mark); if(q.pkey===key) return q.patches; if(quick) return [];
+  const out=[],cap=touch?224:448; let n=0;
+  for(const f of faces.slice(0,12)){
+    const s=Math.max(f.w*w,f.h*h)*1.7,l=clamp((f.x+f.w/2)*w-s/2,0,w),t=clamp((f.y+f.h/2)*h-s/2,0,h),pw=Math.min(s,w-l),ph=Math.min(s,h-t); if(pw<8||ph<8) continue;
+    const k=Math.min(1,cap/Math.max(pw,ph)),[c,x]=newCanvas(pw*k,ph*k); x.drawImage(src,l,t,pw,ph,0,0,c.width,c.height);
+    const all=Math.min(12,faces.length),i=n++,big=await AI.upscale(c,alive,(p,left)=>{ it.p=(i+p)/all*.6; it.left=null; progress(it); },touch?128:192); if(!big) return null;
+    out.push({c:big,x:l/w,y:t/h,w:pw/w,h:ph/h}); }
+  q.pkey=key; return q.patches=out;
+}
+async function develop(it,src,w,h,W,H,set,alive,quick){
+  const e=getEngine(),fx=set.face!=="none"||set.bg!=="none"||set.eye>0; let q=null; it.note="";
+  if(fx){ q=await scene(it,set); if(!alive()) return null; }
+  const faces=set.face!=="none"||set.eye>0?q.faces:[],hide=faces.length&&set.face!=="sharp"&&set.face!=="none",eye=!hide&&faces.length?set.eye:0,bg=set.bg!=="none"&&q.mask?set.bg:"none";
+  if(set.face!=="none") it.note=!faces.length?"Fotoğrafta yüz bulunamadı.":hide?`${faces.length} yüz gizlendi. İndirmeden önce kontrol et.`:`${faces.length} yüz netleştirildi.`;
+  if(set.eye>0&&set.face==="none") it.note=faces.length?"Göz altı düzeltildi.":"Fotoğrafta yüz bulunamadı.";
+  if(set.bg!=="none"&&!q.mask) it.note+=" Öne çıkan bir kişi veya nesne bulunamadı, arka plan değişmedi.";
+  if(hide) src=hideFaces(src,w,h,faces,set.face);
+  let S=src,sw=w,sh=h,use=bg==="sharp"?{...set,sharp:Math.max(.95,set.sharp)}:set,ai=false;
+  if(set.ai&&(!quick||aiCache.key===aiKey(it))){ S=await smart(it,src,w,h,W,H,set.aik,alive); if(!S) return null; ai=true; sw=S.width; sh=S.height; use={...use,noise:0,sharp:use.sharp*.35}; }
+  let soft=src; if(eye){ const fix=(z,w,h)=>{ const [c,x]=newCanvas(w,h); x.drawImage(z,0,0,w,h); return eyeFix(c,faces,eye); }; soft=ai&&bg!=="sharp"?src:fix(src,w,h); S=ai?fix(S,sw,sh):soft; }
+  const patches=set.face==="sharp"&&faces.length&&!ai?await facePatches(it,src,w,h,faces,alive,quick):[]; if(!patches||!alive()) return null;
+  const p0=it.p||0,lv=measure(S,sw,sh),part=bg==="sharp"?.5:1;
+  await e.still(S,sw,sh,W,H,use,lv,p=>{ if(!quick&&!alive()) throw new Error("eskidi"); it.p=set.ai?.95+p*.05*part:p0+(1-p0)*p*part; if(!quick) progress(it); }); // ayar değiştiyse eski işi bırak
+  if(!patches.length&&bg==="none") return e.canvas;
+  const [out,o]=newCanvas(W,H); o.drawImage(e.canvas,0,0);
+  const cut=(c,x)=>{ x.globalCompositeOperation="destination-in"; x.drawImage(q.mask,0,0,W,H); x.globalCompositeOperation="source-over"; return c; };
+  if(bg==="sharp"){ // kişi olduğu gibi kalır, yalnızca arkası netleşir
+    await e.still(soft,w,h,W,H,{...set,sharp:0,noise:0},lv,p=>{ it.p=.5+p*.5; if(!quick) progress(it); });
+    const [f,y]=newCanvas(W,H); y.drawImage(e.canvas,0,0); o.drawImage(cut(f,y),0,0); }
+  for(const r of patches){
+    const pw=Math.max(1,Math.round(r.w*W)),ph=Math.max(1,Math.round(r.h*H)),mix=.85*Math.min(1,r.c.width/pw),[s,y]=newCanvas(Math.min(r.c.width,pw),Math.min(r.c.height,ph)); y.drawImage(r.c,0,0,s.width,s.height); if(eye) eyeFix(s,faces,eye,r);
+    await e.still(s,s.width,s.height,pw,ph,{...set,noise:0,sharp:set.sharp*.35,vr:[r.x,r.y,r.w,r.h]},[...lv.slice(0,3),0],()=>{});
+    const [c,x]=newCanvas(pw,ph); x.drawImage(e.canvas,0,0); x.globalCompositeOperation="destination-in"; x.save(); x.scale(pw,ph);
+    const g=x.createRadialGradient(.5,.5,.3,.5,.5,.5); g.addColorStop(0,"#000"); g.addColorStop(1,"transparent"); x.fillStyle=g; x.fillRect(0,0,1,1); x.restore();
+    o.globalAlpha=mix; o.drawImage(c,r.x*W,r.y*H); o.globalAlpha=1; }
+  if(bg==="none"||bg==="sharp") return out;
+  if(bg==="blur"){ // önce kişiyi çıkar, yoksa çevresinde kendi renginden hale kalır
+    const m=Math.max(W,H),[s,y]=newCanvas(W/m*56,H/m*56); y.drawImage(out,0,0,s.width,s.height); y.globalCompositeOperation="destination-out"; y.drawImage(q.mask,0,0,s.width,s.height); y.globalCompositeOperation="source-over";
+    let [b,bx]=newCanvas(s.width,s.height); for(let k=8;k>=1;k/=2){ const [d,dx]=newCanvas(s.width/k,s.height/k); dx.drawImage(s,0,0,d.width,d.height); for(let i=0;i<5;i++) dx.drawImage(d,0,0); bx.drawImage(d,0,0,b.width,b.height); }
+    for(let k=4;k<=m/56/2;k*=4){ const [d,dx]=newCanvas(s.width*k,s.height*k); dx.drawImage(b,0,0,d.width,d.height); b=d; }
+    cut(out,o); o.globalCompositeOperation="destination-over"; o.drawImage(b,0,0,W,H); return out; }
+  cut(out,o); if(bg==="color"){ o.globalCompositeOperation="destination-over"; o.fillStyle=set.bgc; o.fillRect(0,0,W,H); }
+  return out;
+}
 // Yapay zeka adımı. Aynı görüntüde ayar değişince modeli yeniden çalıştırmamak için son sonucu saklar.
-let aiCache={};
+let aiCache={}; const aiKey=it=>it.url+JSON.stringify([it.geo,it.mark,it.set.face]);
 async function smart(it,src,w,h,W,H,mix,alive){
-  const key=it.url+JSON.stringify([it.geo,it.mark]);
+  const key=aiKey(it);
   if(aiCache.key!==key){
-    aiCache={}; const k=Math.min(1,Math.sqrt((touch?.45e6:1.5e6)/(w*h))),c=document.createElement("canvas");
+    aiCache={}; const k=Math.min(1,Math.sqrt((touch?.35e6:1.5e6)/(w*h))),c=document.createElement("canvas");
     c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); const x=c.getContext("2d",{willReadFrequently:true}); x.imageSmoothingQuality="high"; x.drawImage(src,0,0,c.width,c.height);
     it.left=null; $("msg").textContent=it===cur?"Yapay zeka hazırlanıyor":$("msg").textContent;
-    const out=await AI.upscale(c,alive,(p,left)=>{ it.p=p*.95; it.left=left; progress(it); },touch?96:192);
+    const out=await AI.upscale(c,alive,(p,left)=>{ it.p=p*.95; it.left=left; progress(it); },touch?128:192);
     if(!out) return null; aiCache={key,out};
   }
   const a=aiCache.out,f=Math.min(1,Math.max(W/a.width,H/a.height)),c=document.createElement("canvas");
@@ -612,21 +781,23 @@ async function smart(it,src,w,h,W,H,mix,alive){
   if(mix<1){ x.globalAlpha=1-mix; x.drawImage(src,0,0,w,h,0,0,c.width,c.height); }
   return c;
 }
-// Video ayarlarını tek karede gösterir
+// Ayarın etkisini küçük kopyada hemen gösterir
 function preview(it){
   clearTimeout(it.pt); it.pt=setTimeout(()=>{ const n=it.pvn=(it.pvn||0)+1;
     chain=chain.then(async()=>{ if(n!==it.pvn||!it.still) return;
       try{ const e=getEngine(),S=it.still,raw=place(S,S.width,S.height,it.geo),W=raw.width,H=raw.height;
         const src=it.mark.s.length?place(censor(S,S.width,S.height,it.mark),S.width,S.height,it.geo):raw;
-        await e.still(src,W,H,W,H,{...it.set},[...it.levels.slice(0,3),grain(src,W,H)],()=>{});
-        it.pv=stamp(e.canvas,W,H,decoOf(it)); it.pvb=raw; it.pvid=n; render(it);
+        let res=e.canvas;
+        if(it.video) await e.still(src,W,H,W,H,{...it.set},[...it.levels.slice(0,3),grain(src,W,H)],()=>{});
+        else{ res=await develop(it,src,W,H,W,H,{...it.set},()=>n===it.pvn,true); if(!res) return; }
+        it.pv=stamp(res,W,H,decoOf(it)); it.pvb=raw; it.pvid=n; render(it);
       }catch(x){ console.error(x); }
     });
-  },100);
+  },it.video?100:40);
 }
 function finish(it,blob,W,H,ext){
   if(it.out) URL.revokeObjectURL(it.out);
-  it.blob=blob; it.out=URL.createObjectURL(blob); it.W=W; it.H=H; it.ext=ext; it.state="done"; render(it);
+  if(!it.video){ it.dirty=false; it.pvn=(it.pvn||0)+1; clearTimeout(it.pt); it.pv=null; } it.blob=blob; it.out=URL.createObjectURL(blob); it.W=W; it.H=H; it.ext=ext; it.state="done"; render(it);
 }
 function fail(it,err){ console.error(err); it.state="error"; it.error=err.message||String(err); render(it); }
 
@@ -742,8 +913,8 @@ function render(it){
   strip();
   if(it!==cur) return;
   const i=cur, working=i.state==="wait"||i.state==="run", hasOut=!!i.out, broken=i.state==="error"&&!i.w;
-  const pv=!!i.pv&&!i.live&&!working&&(i.dirty||!hasOut);
-  $("name").textContent=i.file.name;
+  const pv=!!i.pv&&!i.live&&(i.video?!working&&(i.dirty||!hasOut):!!i.dirty);
+  $("work").classList.toggle("cropping",!!crop); $("name").textContent=i.file.name;
   $("dims").textContent=!i.w?"":hasOut&&!pv?`${i.from.join("×")} → ${i.W}×${i.H} piksel`:`${dims(i).join("×")} piksel`;
   const [dw,dh]=!i.w?[3,2]:pv?[i.pv.width,i.pv.height]:hasOut&&!i.live?[i.W,i.H]:i.video?dims(i):[i.w,i.h];
   $("frame").style.setProperty("--ar",dw/dh);
@@ -763,22 +934,36 @@ function render(it){
     } else if(i.still) $("after").append(place(i.still,i.still.width,i.still.height,i.geo));
     else if(!i.video) $("after").append(media("img",i.url));
   }
+  $("after").classList.toggle("checker",!i.video&&i.set.bg==="clear"&&(hasOut||pv));
   const compare=!i.live&&!broken&&(hasOut||pv);
   $("frame").classList.toggle("busy",!compare); $("split").disabled=!compare;
   $("prog").hidden=!working; $("prog").value=i.p;
   const m=$("msg"); m.className=i.state==="error"?"err":"";
   if(i.state==="error") m.textContent=i.error;
-  else if(i.state==="wait") m.textContent=i.video&&!i.w?"Video açılıyor":"Sırada bekliyor";
+  else if(i.state==="wait") m.textContent=i.video&&!i.w?"Video açılıyor":pv?"Ön izleme. Tam boy hazırlanıyor":"Sırada bekliyor";
   else if(i.state==="run") progress(i);
   else if(i.video&&(i.dirty||!hasOut)) m.textContent="Ön izleme videodan tek kare gösterir. Ayarların bitince videoyu işle; işlem yaklaşık videonun süresi kadar sürer.";
   else m.textContent=i.drop>.05?`Bitti. Cihaz yetişemediği için karelerin %${Math.round(i.drop*100)} kadarı atlandı. Büyütmeyi 1× yaparsan daha akıcı olur.`
-    :"Bitti. Karşılaştırmak için çizgiyi sürükle."+(i.shrunk?" Fotoğraf çok büyük olduğu için belleğe sığacak boyuta küçültüldü.":"");
+    :(i.note?i.note.trim():"Bitti. Karşılaştırmak için çizgiyi sürükle.")+(i.shrunk?" Fotoğraf çok büyük olduğu için belleğe sığacak boyuta küçültüldü.":"");
   $("run").hidden=!i.video||!i.w; $("run").disabled=working||!!crop; $("run").textContent=hasOut?"Tekrar işle":"Videoyu işle";
   $("run").className="btn"+(hasOut&&!i.dirty?" alt":"");
-  $("save").hidden=!hasOut&&i.video; $("save").disabled=!hasOut||working||(i.video&&i.dirty);
+  if(narrow.matches){ $("run").textContent="İşle"; if(hasOut&&!i.dirty) $("run").hidden=true; }
+  $("save").hidden=i.video&&(!hasOut||(narrow.matches&&i.dirty)); $("save").disabled=!hasOut||working||!!i.dirty;
   $("studio").hidden=i.video; $("studio").disabled=!hasOut||working||!!crop;
   $("share").hidden=ios||!hasOut||working||!canShare(i);
   $("applyAll").hidden=items.length<2; $("applyAll").disabled=!!crop;
+  for(const b of document.querySelectorAll(".bar button")) b.disabled=b.id==="goHome"||b.hasAttribute("data-pick")?!!crop:b.disabled;
+}
+// Kaydırıcının dolu kısmı. Eksi değer alanlarda ortadan başlar.
+function paintRange(x){ const a=+x.min||0,b=+x.max||0,p=v=>b>a?(v-a)/(b-a)*100:0,q=v=>`calc(${p(v)}% + ${(11-p(v)*.22).toFixed(2)}px)`,z=a<0?0:a,v=+x.value; x.style.setProperty("--a",a<0?q(Math.min(z,v)):"0%"); x.style.setProperty("--b",q(Math.max(z,v))); }
+document.addEventListener("input",e=>{ if(e.target.type==="range") paintRange(e.target); });
+// Filtre düğmelerinde dosyanın kendi küçük hali görünür
+function swatches(it){
+  if(!it.still||document.querySelector("[name=tab]:checked").value!=="renk"||swatches.it===it) return; swatches.it=it;
+  chain=chain.then(async()=>{ if(swatches.it!==it) return;
+    try{ const e=getEngine(),S=it.still,W=120,H=104,k=Math.max(W/S.width,H/S.height),[c,x]=newCanvas(W,H); x.drawImage(S,(W-S.width*k)/2,(H-S.height*k)*.3,S.width*k,S.height*k);
+      for(const b of $("presets").children){ await e.still(c,W,H,W,H,{...START,sharp:0,noise:0,color:0,...PRESETS[b.dataset.n]},[0,1,1,0],()=>{}); const y=b.firstChild.getContext("2d"); y.clearRect(0,0,W,H); y.drawImage(e.canvas,0,0,W,H); } }
+    catch(x){ swatches.it=null; console.error(x); } });
 }
 const pick=(n,v)=>document.querySelectorAll(`[name=${n}]`).forEach(r=>r.checked=r.value===String(v));
 const look=x=>Object.keys(LOOK).map(k=>x[k]||0).join();
@@ -786,7 +971,9 @@ function controls(i,lock){
   document.querySelectorAll(".side [data-p] input,.side [data-p] button,#clear").forEach(x=>x.disabled=lock||!!crop||!i.w);
   document.querySelectorAll("[data-k]").forEach(x=>{ const v=Math.round(i.set[x.dataset.k]*100); x.value=v; x.parentElement.querySelector("output").textContent=v; });
   pick("scale",i.set.scale); pick("fmt",i.set.fmt); pick("speed",i.speed); pick("tpos",i.text.pos); pick("tcol",i.text.col);
-  for(const b of $("presets").children) b.setAttribute("aria-pressed",look(PRESETS[b.textContent])===look(i.set));
+  for(const b of $("presets").children) b.setAttribute("aria-pressed",look(PRESETS[b.dataset.n])===look(i.set)); swatches(i);
+  pick("face",i.set.face); pick("bg",i.set.bg); $("bgc").value=i.set.bgc; $("bgcbox").hidden=i.set.bg!=="color";
+  $("tYuz").hidden=$("tArka").hidden=i.video; const tab=document.querySelector("[name=tab]:checked"); if(i.video&&(tab.value==="yuz"||tab.value==="arka")){ const n=document.querySelector("[name=tab][value=net]"); n.checked=true; n.onchange(); }
   $("fmtbox").hidden=i.video; $("vidopts").hidden=!i.video; $("mute").checked=i.mute;
   $("ai").checked=i.set.ai; $("aibox").hidden=i.video; $("aikbox").hidden=!i.set.ai;
   pick("fr",i.deco.frame); pick("mk",i.mark.kind); undoState(); handles();
@@ -799,6 +986,7 @@ function controls(i,lock){
   $("tsize").value=i.text.size*100; $("oSize").textContent=Math.round(i.text.size*100);
   $("trim").hidden=!(i.end&&i.dur>.5);
   if(i.end){ for(const k of ["start","end"]){ $(k).max=i.dur; $(k).value=i[k]; } $("oStart").textContent=clock(i.start); $("oEnd").textContent=clock(i.end); }
+  document.querySelectorAll(".side input[type=range]").forEach(paintRange);
 }
 function strip(){
   $("saveAll").hidden=items.filter(x=>x.out).length<2;
@@ -811,7 +999,7 @@ function strip(){
   }
   items.forEach((it,n)=>{
     const b=box.children[n]; b.setAttribute("aria-current",it===cur);
-    const src=it.video?it.thumb:it.w?it.url:null;
+    const src=it.thumb;
     if(src&&!b.querySelector("img")){const im=new Image();im.alt="";im.decoding="async";im.src=src;b.prepend(im)}
     b.querySelector("span").textContent={wait:"Sırada",run:"İşleniyor",done:"Bitti",error:"Hata",ready:"Hazır"}[it.state];
   });
@@ -830,7 +1018,7 @@ function sync(a,b,it){
   btn.onclick=()=>{ if(a.paused){b.playbackRate=speed;b.currentTime=src();a.play();b.play().catch(()=>{})}else{a.pause();b.pause()} };
   a.onplay=()=>btn.textContent="Duraklat";
   a.onpause=()=>{btn.textContent="Oynat";b.pause()};
-  a.ontimeupdate=()=>{ seek.value=a.currentTime/len(); if(!b.seeking&&Math.abs(src()-b.currentTime)>(a.paused?.05:.35)) b.currentTime=src(); };
+  paintRange(seek); a.ontimeupdate=()=>{ seek.value=a.currentTime/len(); paintRange(seek); if(!b.seeking&&Math.abs(src()-b.currentTime)>(a.paused?.05:.35)) b.currentTime=src(); };
   seek.oninput=()=>{ a.currentTime=seek.value*len(); b.currentTime=src(); };
 }
 // Geri al / yinele
@@ -847,19 +1035,28 @@ addEventListener("keydown",e=>{ if(!(e.ctrlKey||e.metaKey)||$("work").hidden||e.
 function changed(){
   const it=cur; log(it); for(const k of ["sharp","noise","color","scale","fmt","q","ai","aik"]) defaults[k]=it.set[k];
   if(it.video){ if(it.out||it.state==="run") it.dirty=true; render(it); preview(it); return; }
-  render(it); clearTimeout(it.timer); it.timer=setTimeout(()=>enqueue(it),250);
+  soon(it);
 }
+// Önce küçük ön izleme, parmak durunca tam boy
+function soon(it){ it.dirty=true; it.ver++; it.state="wait"; it.p=0; render(it); if(it.still) preview(it); clearTimeout(it.timer); it.timer=setTimeout(()=>enqueue(it),it.still?(touch?900:450):0); }
 document.querySelectorAll("[data-k]").forEach(x=>x.oninput=()=>{cur.set[x.dataset.k]=x.value/100;changed()});
 const radio=(n,f)=>document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchange=()=>{f(r.value);changed()});
 radio("scale",v=>cur.set.scale=+v); radio("fmt",v=>cur.set.fmt=v); radio("speed",v=>cur.speed=+v);
+radio("face",v=>cur.set.face=v); radio("bg",v=>cur.set.bg=v); $("bgc").oninput=e=>{cur.set.bgc=e.target.value;changed()};
 radio("tpos",v=>cur.text.pos=v); radio("tcol",v=>cur.text.col=v);
 $("ai").onchange=e=>{cur.set.ai=e.target.checked;changed()};
 $("mute").onchange=e=>{cur.mute=e.target.checked;changed()};
 $("text").oninput=e=>{cur.text.t=e.target.value;changed()};
 $("tsize").oninput=e=>{cur.text.size=e.target.value/100;changed()};
 $("tilt").oninput=e=>{cur.geo={...cur.geo,a:+e.target.value};changed()};
-document.querySelectorAll("[name=tab]").forEach(r=>r.onchange=()=>document.querySelectorAll("[data-p]").forEach(p=>{p.hidden=p.dataset.p!==r.value; if(r.value!=="yazi") setBrush(false); handles();}));
-for(const n in PRESETS){ const b=document.createElement("button"); b.textContent=n; b.onclick=()=>{Object.assign(cur.set,LOOK,PRESETS[n]);changed()}; $("presets").append(b); }
+document.querySelectorAll("[name=tab]").forEach(r=>r.onchange=()=>{ document.querySelectorAll("[data-p]").forEach(p=>p.hidden=p.dataset.p!==r.value); if(r.value!=="yazi") setBrush(false); handles(); document.querySelector(".panels").scrollTop=0; layout(); cur&&swatches(cur); });
+// Dar ekranda İndir üst çubuğa, yakınlaştırma fotoğrafın üstüne taşınır; diğer işlemler Çıktı bölümünde durur
+const narrow=matchMedia("(max-width:900px)"),home=[...$("acts").children];
+function layout(){ const n=narrow.matches,tab=document.querySelector("[name=tab]:checked").value;
+  if(n!==layout.on){ layout.on=n; if(n){ document.querySelector(".bar").append($("run"),$("save")); document.querySelector(".stage").append($("zoom")); } else $("acts").append(...home); }
+  $("acts").hidden=n&&tab!=="cikti"; }
+narrow.addEventListener("change",()=>{ layout(); cur&&render(cur); }); layout();
+for(const n in PRESETS){ const b=document.createElement("button"); b.dataset.n=n; b.append(newCanvas(120,104)[0],n); b.onclick=()=>{Object.assign(cur.set,LOOK,PRESETS[n]);changed()}; $("presets").append(b); }
 /* Çıkartmalar */
 radio("fr",v=>cur.deco.frame=v); radio("mk",v=>cur.mark.kind=v);
 for(const e of ["❤️","😍","😂","😎","🥳","👍","🌸","⭐","✨","🎉","🎂","🌙","☀️","🔥","👑","🐱","🦋","💐"]){
@@ -922,15 +1119,15 @@ $("makeCollage").onclick=async()=>{
   // Fotoğraflar zaten işlendi, kolajı ikinci kez keskinleştirme
   c.toBlob(b=>addFiles([new File([b],"kolaj.jpg",{type:"image/jpeg"})],{...START,sharp:0,noise:0,color:0,scale:1}),"image/jpeg",.95);
 };
-$("clear").onclick=()=>{ cur.set={...START}; cur.geo=newGeo(); cur.text=newText(); cur.deco={frame:"none",st:[]}; cur.mark={kind:"pixel",s:[]}; cur.speed=1; cur.mute=false; if(cur.end){cur.start=0;cur.end=cur.dur} changed(); };
-function edited(){ const it=cur; log(it); if(it.video){ if(it.out) it.dirty=true; render(it); preview(it); } else enqueue(it); }
+$("clear").onclick=()=>{ cur.set={...START,scale:touch&&!cur.video&&cur.w*cur.h>5e6?1:START.scale}; cur.geo=newGeo(); cur.text=newText(); cur.deco={frame:"none",st:[]}; cur.mark={kind:"pixel",s:[]}; cur.speed=1; cur.mute=false; if(cur.end){cur.start=0;cur.end=cur.dur} changed(); };
+function edited(){ const it=cur; log(it); if(it.video){ if(it.out) it.dirty=true; render(it); preview(it); } else soon(it); }
 $("rotate").onclick=()=>{ const g=cur.geo; cur.geo={r:(g.r+1)%4,f:g.f,a:g.a,x:Math.max(0,1-g.y-g.h),y:g.x,w:g.h,h:g.w}; edited(); };
 $("flip").onclick=()=>{ const g=cur.geo; cur.geo={...g,a:-g.a,r:(4-g.r)%4,f:g.f?0:1,x:Math.max(0,1-g.x-g.w)}; edited(); };
 $("reset").onclick=()=>{ cur.geo=newGeo(); edited(); };
 $("start").oninput=e=>{ cur.start=Math.min(+e.target.value,cur.end-.5); if(cur.start<0)cur.start=0; trimmed(); };
 $("end").oninput=e=>{ cur.end=+e.target.value>cur.dur-.1?cur.dur:Math.max(+e.target.value,cur.start+.5); trimmed(); };
 function trimmed(){ log(cur); if(cur.out) cur.dirty=true; render(cur); }
-$("applyAll").onclick=()=>{ for(const it of items) if(it!==cur){ it.set={...cur.set}; log(it); if(!it.video) enqueue(it); else{ if(it.out||it.state==="run") it.dirty=true; preview(it); } } render(cur); };
+$("applyAll").onclick=()=>{ for(const it of items) if(it!==cur){ it.set={...cur.set}; log(it); if(!it.video) soon(it); else{ if(it.out||it.state==="run") it.dirty=true; preview(it); } } render(cur); };
 
 /* Kırpma */
 $("crop").onclick=async()=>{ setBrush(false);
@@ -971,7 +1168,7 @@ $("box").onkeydown=e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1
 $("cropCancel").onclick=()=>{crop=null;render(cur)};
 $("cropOk").onclick=()=>{ const {x,y,w,h}=crop; crop=null; cur.geo=w>.998&&h>.998?{...cur.geo,x:0,y:0,w:1,h:1}:{...cur.geo,x,y,w,h}; edited(); };
 $("run").onclick=()=>{cur.dirty=false;runVideo(cur)};
-const outName=it=>it.file.name.replace(/\.[^.]+$/,"")+"-berrak."+it.ext;
+const outName=it=>it.file.name.replace(/\.[^.]+$/,"")+"-son-dokunus."+it.ext;
 const asFile=it=>new File([it.blob],outName(it),{type:it.blob.type});
 const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const iosShare=l=>{ const files=l.map(asFile); if(!ios||!navigator.canShare?.({files})) return false; navigator.share({files}).catch(()=>{}); return true; };

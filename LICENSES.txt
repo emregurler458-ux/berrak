@@ -1,4 +1,4 @@
-Berrak'ta kullanılan açık kaynak parçalar
+Son Dokunuş'ta kullanılan açık kaynak parçalar
 
 1) model.js
    Real-ESRGAN, realesr-general-x4v3 model ağırlıkları (16 bit sayıya çevrildi, katman sırası değiştirildi)
@@ -37,3 +37,33 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    TensorFlow.js 4.22.0, Copyright Google LLC, Apache License 2.0
    https://github.com/tensorflow/tfjs
    Lisans metni: https://www.apache.org/licenses/LICENSE-2.0
+
+3) model-arka.js
+   U-2-Net (u2netp) ağırlıkları, 16 bit sayıya çevrildi. Apache License 2.0
+   https://github.com/xuebinqin/U-2-Net
+   Lisans metni: https://www.apache.org/licenses/LICENSE-2.0
+
+4) model-yuz.js
+   YuNet yüz bulma ağırlıkları (face_detection_yunet_2023mar), 16 bit sayıya çevrildi
+   https://github.com/opencv/opencv_zoo
+
+MIT License
+Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
