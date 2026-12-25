@@ -1,0 +1,164 @@
+/* Son Dokunuş deposu: biten fotoğraf ve videoları uygulamanın içinde (IndexedDB) saklar. */
+const Depo = (() => {
+  "use strict";
+  const AD = "son-dokunus", SURUM = 1, BILGI = "bilgi", DOSYA = "dosya", ACMA_SURESI = 8000;
+  const YOK = "Bu tarayıcı uygulamanın içine kaydetmeye izin vermiyor. Gizli sekmedeysen normal sekmede aç ya da dosyayı indir.";
+  const YER = "Telefonunda yer kalmadı. Kayıtlı fotoğraflardan bazılarını sil.";
+  const ACILMADI = "Kayıtların açılamadı. Uygulamayı kapatıp yeniden aç.";
+  const BASKA = "Uygulama başka bir sekmede de açık. Onu kapatıp yeniden dene.";
+  const ESKI = "Uygulama yenilendi. Kapatıp yeniden aç.";
+
+  // Kullanıcıya gösterilecek hata; asıl sebep "cause" içinde durur
+  const hata = (mesaj, sebep) => { const e = new Error(mesaj); e.depo = true; e.cause = sebep; return e; };
+  const yerYok = e => !!e && (e.name === "QuotaExceededError" || e.code === 22);
+  const cevir = (e, mesaj) => e && e.depo ? e : hata(yerYok(e) ? YER : mesaj, e);
+  // Bağlantı kopunca görülen hatalar (iPhone arka plandan dönünce UnknownError verir)
+  const kopuk = e => !!e && /^(InvalidStateError|UnknownError|AbortError|TransactionInactiveError)$/.test(e.name);
+
+  let bag = null; // açık bağlantının sözü
+
+  const birak = (soz, db) => {
+    if (bag === soz) bag = null;
+    if (db) try { db.close(); } catch (e) { /* zaten kapalı */ }
+  };
+
+  // İlk ihtiyaçta açılır, sonra aynı bağlantı kullanılır
+  const ac = () => {
+    if (bag) return bag;
+    const soz = new Promise((tamam, ret) => {
+      let idb = null, istek, bitti = false, engelli = false;
+      try { idb = self.indexedDB; } catch (e) { /* çerezler kapalıysa erişim hata verir */ }
+      if (!idb) return ret(hata(YOK));
+      try { istek = idb.open(AD, SURUM); } catch (e) { return ret(hata(YOK, e)); }
+      // Bazı iPhone'larda açma isteği hiç cevap vermez; sonsuza dek bekleme
+      const sayac = setTimeout(() => son(hata(engelli ? BASKA : ACILMADI)), ACMA_SURESI);
+      const son = e => { if (bitti) return; bitti = true; clearTimeout(sayac); ret(e); };
+      istek.onupgradeneeded = () => {
+        const db = istek.result;
+        if (!db.objectStoreNames.contains(BILGI)) db.createObjectStore(BILGI, { keyPath: "id" });
+        if (!db.objectStoreNames.contains(DOSYA)) db.createObjectStore(DOSYA);
+      };
+      istek.onblocked = () => { engelli = true; };
+      istek.onerror = ev => {
+        ev.preventDefault();
+        const e = istek.error;
+        son(e && e.name === "VersionError" ? hata(ESKI, e) : e && /^(SecurityError|NotSupportedError)$/.test(e.name) ? hata(YOK, e) : cevir(e, ACILMADI));
+      };
+      istek.onsuccess = () => {
+        const db = istek.result;
+        if (bitti) return db.close(); // geç kaldı, kimse beklemiyor
+        bitti = true; clearTimeout(sayac);
+        db.onclose = () => birak(soz);
+        db.onversionchange = () => birak(soz, db); // başka sekme güncelliyor, yol ver
+        tamam(db);
+      };
+    });
+    bag = soz;
+    soz.catch(() => birak(soz));
+    return soz;
+  };
+
+  // Tek işlem: yalnızca hepsi diske yazılınca (oncomplete) biter
+  const islem = (db, kip, is) => new Promise((tamam, ret) => {
+    const tx = db.transaction([BILGI, DOSYA], kip, kip === "readwrite" ? { durability: "strict" } : undefined);
+    const cikti = {};
+    let ilk = null;
+    // Geri çağrı içindeki hata yarım kayıt bırakmasın
+    const koru = f => () => { try { f(); } catch (e) { ilk = ilk || e; try { tx.abort(); } catch (_) { /* zaten bitmiş */ } } };
+    tx.oncomplete = () => tamam(cikti.deger);
+    tx.onerror = ev => { ev.preventDefault(); ilk = ilk || (ev.target && ev.target.error); try { tx.abort(); } catch (_) { /* zaten bitmiş */ } };
+    tx.onabort = () => ret(ilk || tx.error || new DOMException("İşlem yarıda kesildi", "AbortError"));
+    koru(() => is(tx.objectStore(BILGI), tx.objectStore(DOSYA), cikti, koru))();
+  });
+
+  // Bağlantı kopmuşsa yeniden açıp bir kez daha dener
+  const calistir = async (kip, is) => {
+    for (let deneme = 0; ; deneme++) {
+      const soz = ac(), db = await soz;
+      try { return await islem(db, kip, is); }
+      catch (e) {
+        if (!kopuk(e)) throw e;
+        birak(soz, db);
+        if (deneme) throw e;
+      }
+    }
+  };
+
+  // Yazmalar sırayla gider: aynı kayıtta son çağrı kazanır, bellek şişmez
+  let sira = Promise.resolve();
+  const sirala = is => { const s = sira.then(is); sira = s.catch(() => {}); return s; };
+
+  // Tarayıcıdan kayıtları kendiliğinden silmemesini bir kez iste, cevabı bekleme
+  let istendi = false;
+  const kaliciIste = () => {
+    if (istendi) return;
+    istendi = true;
+    try { const s = navigator.storage && navigator.storage.persist && navigator.storage.persist(); if (s && s.catch) s.catch(() => {}); } catch (e) { /* desteklenmiyor */ }
+  };
+
+  const tampon = async blob => {
+    try { return await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()); }
+    catch (e) { throw hata("Dosya okunamadı. Fotoğrafı ya da videoyu yeniden açıp dene.", e); }
+  };
+
+  let sonZaman = 0;
+  const save = async ({ id, blob, name, video, w, h, thumb } = {}) => {
+    if (!(blob instanceof Blob) || !blob.size) throw hata("Kaydedilecek bir şey yok.");
+    kaliciIste();
+    const anahtar = id == null || id === "" ? Date.now().toString(36) + Math.random().toString(36).slice(2, 10) : String(id);
+    const zaman = sonZaman = Math.max(Date.now(), sonZaman + 1); // art arda kayıtlarda sıra bozulmasın
+    const tur = blob.type || "";
+    const bilgi = {
+      id: anahtar, name: String(name || blob.name || (video ? "video" : "fotograf")), video: !!video, w: +w || 0, h: +h || 0,
+      thumb: typeof thumb === "string" ? thumb : "", size: blob.size, type: tur, created: zaman, updated: zaman
+    };
+    const yaz = veri => calistir("readwrite", (b, d, cikti, koru) => {
+      const eski = b.get(anahtar);
+      eski.onsuccess = koru(() => {
+        d.put({ veri, type: tur }, anahtar);
+        b.put(Object.assign({}, bilgi, eski.result ? { created: eski.result.created } : null));
+      });
+      cikti.deger = anahtar;
+    });
+    return sirala(async () => {
+      try {
+        try { return await yaz(blob); }
+        catch (e) {
+          // Eski iPhone Blob saklayamıyor: ham bayt olarak yaz
+          if ((e && e.depo) || yerYok(e)) throw e;
+          return await yaz(await tampon(blob));
+        }
+      } catch (e) { throw cevir(e, "Kaydedilemedi. Bir daha dene."); }
+    });
+  };
+
+  const bilgiler = async () => {
+    try { return await calistir("readonly", (b, d, cikti) => { const r = b.getAll(); r.onsuccess = () => { cikti.deger = r.result; }; }); }
+    catch (e) { throw cevir(e, "Kayıtların okunamadı. Bir daha dene."); }
+  };
+
+  // En yeni kayıt başta; dosyaların kendisi okunmaz
+  const list = async () => (await bilgiler()).sort((a, b) => b.updated - a.updated)
+    .map(({ id, name, video, w, h, thumb, size, updated }) => ({ id, name, video, w, h, thumb, size, time: updated }));
+
+  const file = async id => {
+    let r;
+    try {
+      r = await calistir("readonly", (b, d, cikti) => {
+        const x = b.get(String(id)), y = d.get(String(id));
+        y.onsuccess = () => { cikti.deger = { bilgi: x.result, dosya: y.result }; };
+      });
+    } catch (e) { throw cevir(e, "Kayıt açılamadı. Bir daha dene."); }
+    if (!r.bilgi || !r.dosya) throw hata("Bu kayıt bulunamadı. Silinmiş olabilir.");
+    return new File([r.dosya.veri], r.bilgi.name, { type: r.dosya.type, lastModified: r.bilgi.updated });
+  };
+
+  const remove = id => sirala(async () => {
+    try { await calistir("readwrite", (b, d) => { b.delete(String(id)); d.delete(String(id)); }); }
+    catch (e) { throw cevir(e, "Silinemedi. Bir daha dene."); }
+  });
+
+  const usage = async () => { const l = await bilgiler(); return { count: l.length, bytes: l.reduce((t, x) => t + x.size, 0) }; };
+
+  return { save, list, file, remove, usage };
+})();
