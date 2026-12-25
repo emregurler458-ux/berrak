@@ -128,6 +128,16 @@ const AI = (() => {
       for (let y = 0; y < h; y++) { if (y + r < h) { s += t[(y + r) * w + x]; n++; } if (y - r - 1 >= 0) { s -= t[(y - r - 1) * w + x]; n--; } o[y * w + x] = s / n; } }
     return o;
   }
+  // Arka plandan kalan kopuk ve silik lekeleri atar. İkinci kişi ya da büyük nesne kalır.
+  function islands(V, P, w, h, r) {
+    const n = w * h, id = new Int32Array(n), st = new Int32Array(n), L = [null];
+    for (let s = 0; s < n; s++) { if (id[s] || V[s] <= .5) continue; let top = 0, area = 0, sum = 0; const k = L.length; st[top++] = s; id[s] = k;
+      while (top) { const i = st[--top], x = i % w; area++; sum += P[i]; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !id[j] && V[j] > .5) { id[j] = k; st[top++] = j; } }
+      L.push({ area, sure: sum / area }); }
+    if (L.length < 2) return; const big = Math.max(...L.slice(1).map(q => q.area * q.sure)), ok = L.map(q => q && (q.area * q.sure >= big * .3 || (q.area * q.sure >= big * .04 && q.sure > .85)));
+    const K = new Float32Array(n); for (let i = 0; i < n; i++) K[i] = ok[id[i]] ? 1 : 0;
+    const near = box(K, w, h, r * 2); for (let i = 0; i < n; i++) V[i] *= K[i] ? 1 : id[i] ? 0 : Math.min(1, near[i] * 8);
+  }
   async function subject(src) {
     const net = await loadNet("model-arka.js", "BERRAK_ARKA"), N = 320, small = canvas(src, N, N);
     const x = tf.tidy(() => { const p = tf.browser.fromPixels(small).toFloat(); return p.div(tf.maximum(p.max(), 1e-6)).sub([.485, .456, .406]).div([.229, .224, .225]).expandDims(0); });
@@ -142,7 +152,8 @@ const AI = (() => {
     const r = Math.max(2, Math.round(Math.max(w, h) / 110)), mi = box(I, w, h, r), mp = box(P, w, h, r), ii = box(II, w, h, r), ip = box(IP, w, h, r), A = new Float32Array(n), B = new Float32Array(n);
     for (let i = 0; i < n; i++) { A[i] = (ip[i] - mi[i] * mp[i]) / (ii[i] - mi[i] * mi[i] + 6e-4); B[i] = mp[i] - A[i] * mi[i]; }
     const a = box(A, w, h, r), b = box(B, w, h, r);
-    for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, (a[i] * I[i] + b[i] - .15) / .7)); pd.data[i * 4 + 3] = v * v * (3 - 2 * v) * 255; }
+    const V = new Float32Array(n); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, (a[i] * I[i] + b[i] - .15) / .7)); V[i] = v * v * (3 - 2 * v); }
+    islands(V, P, w, h, r); for (let i = 0; i < n; i++) pd.data[i * 4 + 3] = V[i] * 255;
     q.getContext("2d").putImageData(pd, 0, 0); return q;
   }
   /* ---- Genel grafik: renklendirme ve nesne silme. Dosyaları ilk kullanımda iner. ---- */
