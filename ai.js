@@ -2,15 +2,18 @@
 // Yapay zeka parçaları, hepsi cihazda çalışır, internete istek atmaz:
 //  upscale: Real-ESRGAN ile netleştirme, faces: YuNet ile yüz bulma, subject: U-2-Net ile kişi/nesne ayırma
 const AI = (() => {
-  let base = null, sr = null; const nets = {};
+  let base = null, sr = null, gone = null, gen = 0; const nets = {};
   const script = src => new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = src; s.onload = ok;
     s.onerror = () => { s.remove(); no(new Error("Yapay zeka dosyası yüklenemedi. İnternete bağlanıp tekrar dene.")); }; document.head.append(s);
   });
   const start = () => base ||= (async () => {
     if (!window.tf) await script("tf.min.js");
-    if (!await tf.setBackend("webgl")) throw new Error("Yapay zeka bu cihazın ekran kartında çalışmıyor.");
+    if (!await tf.setBackend("webgl")) throw new Error("Yapay zeka bu cihazda çalışmıyor. Diğer araçları kullanabilirsin.");
     await tf.ready();
+    // Kullanılmayan ekran kartı belleğini biriktirme, telefonda bağlam düşer
+    tf.env().set("WEBGL_DELETE_TEXTURE_THRESHOLD", matchMedia("(pointer:coarse)").matches ? 96e6 : 256e6);
+    const c = tf.backend().gpgpu.gl.canvas; gone = new Promise((_, no) => c.addEventListener("webglcontextlost", () => no(new Error("kayip")), { once: true })); gone.catch(() => {});
   })().catch(e => { base = null; throw e; });
   function floats(b64) { // yarım duyarlık -> tam
     const raw = atob(b64), n = raw.length / 2, f = new Float32Array(n);
@@ -40,12 +43,12 @@ const AI = (() => {
   });
   // src: kanvas. 4 kat büyük bir kanvas döndürür. alive() false olursa durur.
   async function upscale(src, alive, step, tile) {
-    const net = await loadSR();
+    const net = await loadSR(), g0 = gen;
     const w = src.width, h = src.height, pad = 22, S = tile + 2 * pad, sw = Math.min(S, w), sh = Math.min(S, h);
     const sx = src.getContext("2d"), out = document.createElement("canvas"); out.width = w * 4; out.height = h * 4;
     const ox = out.getContext("2d"), nx = Math.ceil(w / tile), ny = Math.ceil(h / tile), t0 = performance.now();
     for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      if (!alive()) return null;
+      if (!alive()) return null; stale(g0);
       const x = i * tile, y = j * tile, tw = Math.min(tile, w - x), th = Math.min(tile, h - y);
       const wx = Math.max(0, Math.min(x - pad, w - sw)), wy = Math.max(0, Math.min(y - pad, h - sh));
       const r = run(net, sx.getImageData(wx, wy, sw, sh)), px = await tf.browser.toPixels(r); r.dispose();
@@ -72,13 +75,13 @@ const AI = (() => {
     try { (await walk(net, y)).forEach(q => q.dispose()); } finally { tf.env().set("ENGINE_COMPILE_ONLY", false); }
     await be.checkCompileCompletionAsync(); be.getUniformLocations(); net.warm.add(key);
   }
-  const exec = async (net, x) => { await warm(net, x); return walk(net, x); };
-  async function walk(net, x) { // ara sonuçları işi bitince siler, telefonda bellek taşmasın
+  const exec = async (net, x) => { await warm(net, x); return walk(net, x); }, stale = g => { if (g !== gen) throw new Error("kayip"); };
+  async function walk(net, x) { if (net.graph) return walkGraph(net, x); // ara sonuçları işi bitince siler, telefonda bellek taşmasın
     const left = {}, T = { 0: x }, ins = q => q[0] === "k" ? q[1] : q[0] === "a" ? [q[1], q[2]] : [q[1]], keep = new Set(net.o);
     for (const q of net.g) for (const i of ins(q)) left[i] = (left[i] || 0) + 1;
-    let t0 = performance.now();
+    let t0 = performance.now(); const g0 = gen;
     for (const q of net.g) {
-      if (performance.now() - t0 > 30) { await rest(); t0 = performance.now(); } // ekran donmasın
+      if (performance.now() - t0 > 30) { await rest(); stale(g0); t0 = performance.now(); } // ekran donmasın
       const a = T[ins(q)[0]]; let o, y;
       switch (q[0]) {
         case "c": { const [, , out, , s, d, relu, deep, w, b] = q, pad = s > 1 ? 1 : "same", c = { x: a, filter: w, strides: s, pad, dilations: d, bias: b, activation: relu ? "relu" : "linear", dimRoundingMode: s > 1 ? "floor" : undefined }; o = out; y = deep ? tf.fused.depthwiseConv2d(c) : tf.fused.conv2d(c); break; }
@@ -142,5 +145,69 @@ const AI = (() => {
     for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, (a[i] * I[i] + b[i] - .15) / .7)); pd.data[i * 4 + 3] = v * v * (3 - 2 * v) * 255; }
     q.getContext("2d").putImageData(pd, 0, 0); return q;
   }
-  return { upscale, faces, subject, box };
+  /* ---- Genel grafik: renklendirme ve nesne silme. Dosyaları ilk kullanımda iner. ---- */
+  let R = null;
+  const loadGraph = files => nets[files[0]] ||= (async () => {
+    await start(); if (!window.GRAF) await script("graf.js"); R ||= GRAF(tf);
+    const part = await Promise.all(files.map(async f => { const q = await fetch(f).catch(() => null); if (!q || !q.ok) throw new Error("Bu özelliğin dosyası indirilemedi. İnternete bağlanıp tekrar dene."); return new Uint8Array(await q.arrayBuffer()); }));
+    const all = new Uint8Array(part.reduce((s, p) => s + p.length, 0)); let p = 0; for (const q of part) { all.set(q, p); p += q.length; }
+    const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n)), big = new Set(m.w), C = {};
+    const f = new Float32Array(h.length); for (let i = 0; i < h.length; i++) { const e = h[i] >> 10 & 31, k = h[i] & 1023; f[i] = (h[i] & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + k / 1024) : k / 16777216); }
+    p = 0; for (const i of m.w) { const s = m.c[i][0], k = s.reduce((a, b) => a * b, 1); C[i] = { t: tf.tensor(f.subarray(p, p + k), s), f: false }; p += k; } if (p !== h.length) throw new Error("Model dosyası bozuk.");
+    for (const i in m.c) if (!big.has(+i)) { const [s, d, int] = m.c[i]; C[i] = { t: tf.tensor(d, s, int ? "int32" : "float32"), d, f: false }; }
+    for (const [op, X, , A] of m.g) if (op === "Conv") { const w = C[X[1]]; if (!w.k) { w.s = [...w.t.shape]; w.k = tf.tidy(() => tf.transpose(w.t, (A.group || 1) > 1 ? [2, 3, 0, 1] : [2, 3, 1, 0])); w.t.dispose(); } }
+    return { g: m.g, o: m.o, C, graph: true };
+  })().catch(e => { nets[files[0]] = null; throw e; });
+  async function walkGraph(net, x) {
+    const V = { 0: { t: x, f: false } }, left = {}; for (const [, X] of net.g) for (const i of X) left[i] = (left[i] || 0) + 1;
+    let t0 = performance.now(); const g0 = gen;
+    for (const [op, X, o, A] of net.g) {
+      if (performance.now() - t0 > 30) { await rest(); stale(g0); t0 = performance.now(); }
+      let q; const y = tf.tidy(() => { q = R.run(op, X.map(i => i < 0 ? undefined : V[i] || net.C[i]), A); return q.t; }); V[o] = { t: y, f: q.f };
+      for (const i of X) if (i >= 0 && V[i] && !--left[i] && i !== net.o) { V[i].t.dispose(); delete V[i]; }
+    }
+    const v = V[net.o], y = tf.tidy(() => R.plain(v).clone()); v.t.dispose(); return [y];
+  }
+  // Siyah beyaz fotoğraf için renk tahmini: küçük, renkli bir kopya döndürür. Ayrıntı fotoğrafın kendisinde kalır.
+  async function colorize(src) {
+    const net = await loadGraph(["renk-1.bin"]), N = 256, d = canvas(src, N, N).getContext("2d").getImageData(0, 0, N, N).data, L = new Float32Array(N * N);
+    const lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, LUT = Float32Array.from({ length: 256 }, (_, i) => lin(i)), light = (d, i) => { const Y = LUT[d[i]] * .2126 + LUT[d[i + 1]] * .7152 + LUT[d[i + 2]] * .0722; return Y > .008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+    for (let i = 0; i < L.length; i++) L[i] = light(d, i * 4) / 50 - 1;
+    const [y] = await exec(net, tf.tensor(L, [1, 1, N, N])), ab = await y.data(); y.dispose();
+    const m = canvas(src, N, N), mx = m.getContext("2d"), id = mx.createImageData(N, N); for (let i = 0; i < N * N; i++) { id.data[i * 4] = ab[i] + 128; id.data[i * 4 + 1] = ab[N * N + i] + 128; id.data[i * 4 + 3] = 255; } mx.putImageData(id, 0, 0);
+    const k = Math.min(1, 640 / Math.max(src.width, src.height)), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k)), n = w * h, G = canvas(src, w, h), gx = G.getContext("2d"), g = gx.getImageData(0, 0, w, h), q = canvas(m, w, h).getContext("2d").getImageData(0, 0, w, h).data;
+    const I = new Float32Array(n), II = new Float32Array(n), r = Math.max(2, Math.round(Math.max(w, h) / 80)); for (let i = 0; i < n; i++) { I[i] = light(g.data, i * 4) / 100; II[i] = I[i] * I[i]; }
+    const mi = box(I, w, h, r), ii = box(II, w, h, r), out = [0, 1].map(c => { const P = new Float32Array(n), IP = new Float32Array(n), A = new Float32Array(n), Bb = new Float32Array(n); for (let i = 0; i < n; i++) { P[i] = q[i * 4 + c] - 128; IP[i] = P[i] * I[i]; }
+      const mp = box(P, w, h, r), ip = box(IP, w, h, r); for (let i = 0; i < n; i++) { A[i] = (ip[i] - mi[i] * mp[i]) / (ii[i] - mi[i] * mi[i] + 2e-3); Bb[i] = mp[i] - A[i] * mi[i]; } const a = box(A, w, h, r), b = box(Bb, w, h, r); for (let i = 0; i < n; i++) P[i] = a[i] * I[i] + b[i]; return P; });
+    const fi = v => v > 6 / 29 ? v ** 3 : (v - 4 / 29) * 3 * (6 / 29) ** 2, gm = v => 255 * (v <= .0031308 ? 12.92 * Math.max(0, v) : 1.055 * v ** (1 / 2.4) - .055);
+    for (let i = 0; i < n; i++) { const fy = (I[i] * 100 + 16) / 116, X = .95047 * fi(fy + out[0][i] / 500), Y = fi(fy), Z = 1.08883 * fi(fy - out[1][i] / 200);
+      g.data[i * 4] = gm(3.2406 * X - 1.5372 * Y - .4986 * Z); g.data[i * 4 + 1] = gm(-.9689 * X + 1.8758 * Y + .0415 * Z); g.data[i * 4 + 2] = gm(.0557 * X - .204 * Y + 1.057 * Z); }
+    gx.putImageData(g, 0, 0); return G;
+  }
+  // src: 512x512 kanvas, hole: silinecek yerleri 1 olan dizi. Dolgulu 512x512 kanvas döndürür.
+  async function erase(src, hole) {
+    const net = await loadGraph(["sil-1-1.bin", "sil-1-2.bin"]), N = 512 * 512, d = src.getContext("2d").getImageData(0, 0, 512, 512), a = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) { const k = hole[i] ? 0 : 1; a[i] = k - .5; for (let c = 0; c < 3; c++) a[N * (c + 1) + i] = k * (d.data[i * 4 + c] / 127.5 - 1); }
+    const [y] = await exec(net, tf.tensor(a, [1, 4, 512, 512])), v = await y.data(); y.dispose();
+    for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) d.data[i * 4 + c] = v[N * c + i]; const o = canvas(src, 512, 512); o.getContext("2d").putImageData(d, 0, 0); return o;
+  }
+  // Ekran kartı bağlamı düşerse bekleyen iş hiç dönmez. Baştan kurup bir kez daha dener.
+  function reset() {
+    const make = tf.findBackendFactory("webgl"); try { tf.removeBackend("webgl"); } catch (e) { console.warn(e); } if (make && !tf.findBackendFactory("webgl")) tf.registerBackend("webgl", make, 2);
+    tf.env().set("ENGINE_COMPILE_ONLY", false); base = sr = gone = null; for (const k in nets) delete nets[k]; for (const k of ["BERRAK_MODEL", "BERRAK_YUZ", "BERRAK_ARKA"]) window[k] = undefined;
+  }
+  const guard = fn => async (...a) => {
+    for (let n = 0; ; n++) {
+      await start(); const dead = () => { try { return tf.backend().gpgpu.gl.isContextLost(); } catch { return true; } };
+      if (dead()) { gen++; reset(); await start(); }
+      const g = gone; let p;
+      try { p = fn(...a); return await Promise.race([p, g]); }
+      catch (e) {
+        if (e.message !== "kayip" && !dead()) throw e;
+        gen++; await Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, 1500))]); if (g === gone) reset(); if (n) throw new Error("Cihazın belleği yetmedi. Diğer uygulamaları kapatıp tekrar dene.");
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }
+  };
+  return { upscale: guard(upscale), faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: guard(erase), box };
 })();
