@@ -44,7 +44,7 @@ const AI = (() => {
   // src: kanvas. 4 kat büyük bir kanvas döndürür. alive() false olursa durur.
   async function upscale(src, alive, step, tile) {
     const net = await loadSR(), g0 = gen;
-    const w = src.width, h = src.height, pad = 22, S = tile + 2 * pad, sw = Math.min(S, w), sh = Math.min(S, h);
+    const w = src.width, h = src.height, pad = 16, S = tile + 2 * pad, sw = Math.min(S, w), sh = Math.min(S, h);
     const sx = src.getContext("2d"), out = document.createElement("canvas"); out.width = w * 4; out.height = h * 4;
     const ox = out.getContext("2d"), nx = Math.ceil(w / tile), ny = Math.ceil(h / tile), t0 = performance.now();
     for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++) {

@@ -32,7 +32,7 @@ const Studio = (() => {
   function draw() { if (!raf) raf = requestAnimationFrame(paint); }
   function paint() {
     raf = 0; if (!D) return; if (st?.dirty) apply(); const W = view.width, H = view.height, r = devicePixelRatio || 1;
-    vx.setTransform(1, 0, 0, 1, 0, 0); vx.fillStyle = "#080808"; vx.fillRect(0, 0, W, H); vx.setTransform(r, 0, 0, r, 0, 0);
+    vx.setTransform(1, 0, 0, 1, 0, 0); vx.fillStyle = "#e6dddd"; vx.fillRect(0, 0, W, H); vx.setTransform(r, 0, 0, r, 0, 0);
     vx.fillStyle = checker(); vx.fillRect(PX, PY, D.w * Z, D.h * Z);
     vx.imageSmoothingEnabled = Z < 3; vx.drawImage(flat(), PX, PY, D.w * Z, D.h * Z);
     if (D.sel) { if (!edge) edge = outline(D.sel); vx.drawImage(edge, PX, PY, D.w * Z, D.h * Z); }

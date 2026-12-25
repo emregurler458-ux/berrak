@@ -128,3 +128,7 @@ SOFTWARE.
    Michael Dam, Autumn Goodman, Allef Vinicius, William Stitt, Matthew Henry, Nadia Jamnik,
    Annie Spratt, Ray Hennessy, Clem Onojeghuo, Braxton Stuntz
    https://creativecommons.org/publicdomain/zero/1.0/
+
+9) Yellowtail yazı tipi (imza.woff2)
+   Astigmatic, Apache License 2.0. Yalnızca kullanılan harfleri içerir (Google Fonts alt kümesi).
+   https://www.apache.org/licenses/LICENSE-2.0
