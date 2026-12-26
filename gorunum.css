@@ -55,6 +55,9 @@ body{background:none}
 #ba svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #ba[aria-pressed=true]{background:var(--text);color:var(--ink)}
 .cropping .stage #ba,.cropping .stage #zoom,.painting~#ba{display:none}
+.stage.ayir{padding-bottom:calc(var(--dokun) + var(--b12))}
+.stage.ayir #ba,.stage.ayir #zoom{bottom:var(--b4)}
+.cropping .stage.ayir{padding-bottom:0}
 
 /* Durum satırı ve şerit */
 #msg.err{background:rgba(255,255,255,.8);padding:var(--b8) var(--b12);border-radius:var(--kose-s)}
@@ -298,6 +301,13 @@ legend{font-size:var(--yazi-govde)}
 /* Telefon yan çevrilince çentik ve yuvarlak köşe payı */
 @media(orientation:landscape) and (max-height:520px){
   #work:not([hidden]),#mhome{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+}
+/* Yan çevrilmiş telefonda yer yanda: düğmeler sağda üst üste durur */
+@media(orientation:landscape) and (max-height:520px){
+  .stage.ayir{padding:0 calc(var(--b64)*2) 0 0}
+  .stage.ayir #ba{left:auto;right:var(--b4);bottom:calc(var(--dokun) + var(--b12))}
+  .stage.ayir #zoom{right:var(--b4)}
+  .cropping .stage.ayir{padding:0}
 }
 /* Yan çevrilmiş telefonda bilgi penceresi kaydırmadan sığar */
 @media(orientation:landscape) and (max-height:520px){

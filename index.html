@@ -1172,7 +1172,7 @@ function render(it){
   $("work").classList.toggle("cropping",!!crop); $("name").textContent=i.file.name;
   $("dims").textContent=!i.w?"":hasOut&&!pv?`${i.from.join("×")} → ${i.W}×${i.H} piksel`:`${dims(i).join("×")} piksel`;
   const [dw,dh]=!i.w?[3,2]:pv?[i.pv.width,i.pv.height]:hasOut&&!i.live?[i.W,i.H]:i.video?dims(i):[i.w,i.h];
-  $("frame").style.setProperty("--ar",dw/dh);
+  $("frame").style.setProperty("--ar",dw/dh); yerAc();
   const kirpma=!$("cropbar").hidden; $("frame").hidden=!!crop; $("cropper").hidden=$("cropbar").hidden=!crop; if(kirpma!==!!crop) setTimeout(odak,0,crop?document.querySelector("#cropbar input:checked,#cropbar input"):$("crop").offsetParent?$("crop"):document.querySelector("[name=tab]:checked"));
   controls(i,i.video&&working);
 
@@ -1334,13 +1334,16 @@ $("mute").onchange=e=>{cur.mute=e.target.checked;changed()};
 /* yazı */ $("text").oninput=e=>{cur.text.t=e.target.value;changed()};
 $("tsize").oninput=e=>{cur.text.size=e.target.value/100;changed()};
 $("tilt").oninput=e=>{cur.geo={...cur.geo,a:+e.target.value};changed()};
-document.querySelectorAll("[name=tab]").forEach(r=>r.onchange=()=>{ document.querySelectorAll("[data-p]").forEach(p=>p.hidden=p.dataset.p!==r.value); setBrush(false); tool=null; toolView(); handles(); document.querySelector(".panels").scrollTop=0; r.parentElement.scrollIntoView({block:"nearest",inline:"center"}); layout(); cur&&swatches(cur); if(r.value==="arka"&&cur&&!cur.video) AI.ready(); });
+document.querySelectorAll("[name=tab]").forEach(r=>r.onchange=()=>{ if(document.activeElement?.name==="tab") odak(r); document.querySelectorAll("[data-p]").forEach(p=>p.hidden=p.dataset.p!==r.value); setBrush(false); tool=null; toolView(); handles(); document.querySelector(".panels").scrollTop=0; r.parentElement.scrollIntoView({block:"nearest",inline:"center"}); layout(); cur&&swatches(cur); if(r.value==="arka"&&cur&&!cur.video) AI.ready(); });
 // Dar ekranda İndir üst çubuğa, yakınlaştırma fotoğrafın üstüne taşınır; diğer işlemler Çıktı bölümünde durur
 const narrow=matchMedia("(max-width:900px),(max-height:520px)"),home=[...$("acts").children];
 function layout(){ const n=narrow.matches,tab=document.querySelector("[name=tab]:checked").value;
   if(n!==layout.on){ layout.on=n; if(n){ document.querySelector(".bar").append($("run"),$("down"),$("save")); document.querySelector(".stage").append($("zoom")); } else{ $("acts").append(...home); document.querySelector(".side").append($("run"),$("save"),$("down")); } }
   $("acts").hidden=n&&tab!=="cikti"; }
 narrow.addEventListener("change",()=>{ layout(); cur&&render(cur); }); layout();
+// Öncesi ve Yakınlaştır fotoğrafa değecekse altta onlara yer ayrılır, değmeyecekse fotoğraf küçülmez
+function yerAc(){ const s=document.querySelector(".stage"),W=s.clientWidth,H=s.clientHeight,ar=+$("frame").style.getPropertyValue("--ar")||1.5; if(!W||!H) return; const w=Math.min(W,H*ar); s.classList.toggle("ayir",(H-w/ar)/2<60&&(W-w)/2<132); }
+new ResizeObserver(()=>{ yerAc(); cur&&handles(); }).observe(document.querySelector(".stage"));
 /* Tek dokunuşla düzeltme */
 const wear=(it,q)=>{ Object.assign(it.set,q); it.auto||={}; for(const k in q) (it.auto[k]||=[]).push(q[k]); if(it===cur) changed(); else{ log(it); if(it.video){ if(it.out) it.dirty=true; preview(it); } else soon(it); } };
 function fixView(i){ const box=$("fixes"),f=i.fix; $("fix").disabled=$("fix").disabled||!i.still||!!i.fixing; $("fix").querySelector("span").textContent=i.fixing?"Fotoğrafa bakılıyor":f?"Yeniden düzelt":"Benim için düzelt"; box.hidden=!f; $("fixnote").textContent=i.fixsay||"";
