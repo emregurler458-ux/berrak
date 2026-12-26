@@ -115,8 +115,8 @@ const AracFoto2 = (() => {
 
   /* ---- Ruj ---- */
   function lips(c, faces, color, s, R) {
-    R = R || FULL; s = clamp(+s || 0, 0, 1); if (!s || !faces) return c; const T = hex(color);
-    for (const f of faces) { const F = frame(f, c.width, c.height, R); if (F && F.S >= 14) lipstick(c, F, T, s); } return c;
+    R = R || FULL; s = clamp(+s || 0, 0, 1); if (!s || !faces) return c; const T = hex(color); lips.n = 0;
+    for (const f of faces) { const F = frame(f, c.width, c.height, R); if (F && F.S >= 14 && lipstick(c, F, T, s)) lips.n++; } return c; // n: kaç yüze sürüldü
   }
   function lipstick(c, F, T, s) {
     const mw = Math.hypot(F.m2[0] - F.m1[0], F.m2[1] - F.m1[1]); if (mw < 10 || mw < F.S * .35) return; // tam yandan bakış
@@ -140,7 +140,7 @@ const AracFoto2 = (() => {
     // Sivilce gibi küçük parçalar atılır
     const list = []; parts(on, gw, gh, a => list.push(a)); if (!list.length) return; const big = Math.max(...list.map(a => a.length)), keep = new Float32Array(n), good = new Uint8Array(n); let cnt = 0, rim = 0, p0 = gw, p1 = 0;
     for (const a of list) { let near = 0; for (const i of a) if (E[i] < .45) near++; if (a.length < big * .06 || near < a.length * .2) continue; for (const i of a) { good[i] = 1; cnt++; if (E[i] > .8) rim++; const x = i % gw; if (x < p0) p0 = x; if (x > p1) p1 = x; } }
-    if (cnt < N * N * .035 || cnt > N * N * .5 || rim > cnt * .16 || p1 - p0 < N * .4) return; // sınırı belli olmayan kızarıklık dudak değildir
+    if (cnt < N * N * .035 || cnt > N * N * .5 || rim > cnt * .09 || p1 - p0 < N * .4) return; // sınırı belli olmayan kızarıklık dudak değildir
     // Ağız içi: üstte ve altta diş ya da karanlık olan orta parça dildir
     for (let k = 0; k < gw; k++) { const runs = []; for (let j = 0; j < gh; j++) if (good[j * gw + k]) { const r = runs[runs.length - 1]; if (r && j - r[1] <= Math.max(1, N * .02)) r[1] = j; else runs.push([j, j]); }
       const gap = (a, b) => { if (b[0] - a[1] > N * .045) return true; for (let j = a[1] + 1; j < b[0]; j++) if (Y[j * gw + k] < Ys * .4) return true; return false; };
@@ -161,7 +161,7 @@ const AracFoto2 = (() => {
         const r = D[o], g = D[o + 1], bl = D[o + 2], yy = luma(r, g, bl); e *= soft(LG[r] - LG[g] * 2 + LG[bl] - f0, g0, g1) * soft(yy / Ys, .2, .36) * soft(yy / Yl, .34, .52) * amt; if (e < .01) continue; // diş ve karanlık burada da elenir
         const tx = yy / Yl, k = Math.min(tx, 1.25), sh = Math.max(0, yy - Yl * 1.25) * .95; // doku ve parıltı kendi pikselinden
         D[o] = r + (C[0] * k + sh - r) * e; D[o + 1] = g + (C[1] * k + sh - g) * e; D[o + 2] = bl + (C[2] * k + sh - bl) * e; } }
-    x.putImageData(id, bl0, bt0);
+    x.putImageData(id, bl0, bt0); return true;
   }
 
   /* ---- Kırmızı göz ---- */
@@ -196,15 +196,15 @@ const AracFoto2 = (() => {
   function bright(c, F, e, sk, s) {
     const S = F.S, q = .24 * S, roi = area(e[0] - q, e[1] - q, e[0] + q, e[1] + q, c.width, c.height); if (!roi) return;
     const [l, t, w, h] = roi, z = peek(c, l, t, w, h, 110), n = z.W * z.H, kx = z.W / w, ky = z.H / h, sum = sk[0] + sk[1] + sk[2] + 6, cr = sk[0] / sum, cg = sk[1] / sum, sat0 = 1 - Math.min(...sk) / (Math.max(...sk) + 1), Ys = Math.max(12, sk.Y);
-    let A = new Float32Array(n), B = new Float32Array(n), Y = new Float32Array(n), any = 0, aw = 0, ay = 0; const el = new Float32Array(n), ci = new Float32Array(n), far = new Float32Array(n);
+    let A = new Float32Array(n), B = new Float32Array(n), Y = new Float32Array(n), any = 0, aw = 0, ay = 0; const el = new Float32Array(n), ci = new Float32Array(n), far = new Float32Array(n), kizil = new Float32Array(n);
     for (let y = 0, i = 0; y < z.H; y++) for (let x = 0; x < z.W; x++, i++) {
       const X = (x + .5) / kx + l - e[0], Z = (y + .5) / ky + t - e[1], p = (X * F.u[0] + Z * F.u[1]) / S, v = (X * F.v[0] + Z * F.v[1]) / S, o = i * 4, r = z.D[o], g = z.D[o + 1], b = z.D[o + 2], mx = Math.max(r, g, b); Y[i] = luma(r, g, b);
-      el[i] = 1 - soft((p / .23) ** 2 + (v / .125) ** 2, .7, 1); if (!el[i]) continue; const yr = Y[i] / Ys, st = 1 - Math.min(r, g, b) / (mx + 1), su = r + g + b + 6; far[i] = Math.hypot(r / su - cr, g / su - cg); ci[i] = (1 - soft(Math.hypot(p, v * 1.1), .09, .13)) * (.2 + .8 * soft(st, .08, .25)); // renksiz karanlık gözbebeğidir, kara kalmalı
+      el[i] = 1 - soft((p / .23) ** 2 + (v / .125) ** 2, .7, 1); if (!el[i]) continue; const yr = Y[i] / Ys, st = 1 - Math.min(r, g, b) / (mx + 1), su = r + g + b + 6; far[i] = Math.hypot(r / su - cr, g / su - cg) * soft(cr - r / su, 0, .03); kizil[i] = 1 - soft(r / su - cr, .015, .05); /* tenden kırmızı olan yer iris değil, kapaktır */ ci[i] = (1 - soft(Math.hypot(p, v * 1.1), .09, .13)) * (.2 + .8 * soft(st, .08, .25)); // renksiz karanlık gözbebeğidir, kara kalmalı
       const white = sat0 < .07 ? soft(yr, 1.04, 1.2) : (1 - soft(st, sat0 * .5, sat0 * .8)) * soft(yr, .5, .75); // akı: tenden belirgin renksiz
       A[i] = white * el[i]; aw += A[i]; ay += A[i] * Y[i];
     }
     const Yw = aw > 3 ? ay / aw : 0; // koyu tende iris, göz akına bakılarak ayrılır
-    for (let i = 0; i < n; i++) if (el[i]) { B[i] = ci[i] * el[i] * (1 - A[i]) * Math.max(1 - soft(Y[i] / Ys, .42, .62), Yw ? 1 - soft(Y[i] / Yw, .34, .42) : 0, sat0 < .07 ? 0 : soft(far[i], .05, .09)); any += A[i] + B[i]; }
+    for (let i = 0; i < n; i++) if (el[i]) { B[i] = kizil[i] * ci[i] * el[i] * (1 - A[i]) * Math.max(1 - soft(Y[i] / Ys, .42, .62), Yw ? 1 - soft(Y[i] / Yw, .34, .42) : 0, sat0 < .07 ? 0 : soft(far[i], .05, .09)); any += A[i] + B[i]; }
     if (any < 4) return; A = AI.box(A, z.W, z.H, 1); B = AI.box(B, z.W, z.H, 1); const m = AI.box(Y, z.W, z.H, Math.max(1, Math.round(.022 * S * kx)));
     const x = c.getContext("2d"), id = x.getImageData(l, t, w, h), D = id.data, clip = v => Math.min(v, 246);
     for (let y = 0, o = 0; y < h; y++) { const gy = (y + .5) * ky - .5; for (let i = 0; i < w; i++, o += 4) {
@@ -294,5 +294,69 @@ const AracFoto2 = (() => {
       fill(x, "multiply", a.map((v, j) => Math.abs(b[j] - v)), W, H); fill(x, "difference", a.map((v, j) => b[j] < v ? v : 0), W, H); fill(x, "lighter", a.map((v, j) => b[j] < v ? 0 : v), W, H); });
   }
 
-  return { sticker, lips, redEye, eyesBright, dehaze, tilt, mirror, split, polaroid, duo };
+  /* ---------- Perspektif ---------- */
+  // Kamera geriye yatırılmış gibi hesaplanır. dik > 0: yukarıda daralan binayı açar. Boş köşe kalmayacak en geniş çerçeve alınır.
+  function perspektif(c, dik, yan) {
+    const W = c.width, H = c.height, f = 1.1 * Math.max(W, H), a = -dik * .55, b = yan * .55, [sa, ca, sb, cb] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)];
+    const R = [cb, 0, sb, sa * sb, ca, -sa * cb, -ca * sb, sa, ca * cb]; // Rx·Ry, satır satır
+    const kaynak = (X, Y) => { const z = R[6] * X / f + R[7] * Y / f + R[8]; return z < .15 ? null : [(R[0] * X + R[1] * Y + R[2] * f) / z + W / 2, (R[3] * X + R[4] * Y + R[5] * f) / z + H / 2]; };
+    const olur = (cx, cy, s) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => { const p = kaynak(cx + i * W * s / 2, cy + j * H * s / 2); return p && p[0] >= -.01 && p[1] >= -.01 && p[0] <= W + .01 && p[1] <= H + .01; });
+    let en = [0, 0, 0];
+    for (let tur = 0, r = .6; tur < 4; tur++, r /= 4) { const [ox, oy] = en; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const cx = ox + i / 6 * r * W, cy = oy + j / 6 * r * H; if (!olur(cx, cy, en[2] + .0005)) continue; let l = en[2], h = 1.4; for (let k = 0; k < 14; k++) { const m = (l + h) / 2; olur(cx, cy, m) ? l = m : h = m; } if (l > en[2]) en = [cx, cy, l]; } }
+    const s = Math.min(1, en[2]), w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)), kx = W * en[2] / w, ky = H * en[2] / h, sol = en[0] - W * en[2] / 2, ust = en[1] - H * en[2] / 2;
+    // out → kaynak: tek 3×3 dizey
+    const M = [R[0] * kx, R[1] * ky, R[0] * sol + R[1] * ust + R[2] * f, R[3] * kx, R[4] * ky, R[3] * sol + R[4] * ust + R[5] * f, R[6] * kx / f, R[7] * ky / f, (R[6] * sol + R[7] * ust) / f + R[8]];
+    return (w * h > 5e5 && ekranKarti(c, w, h, M)) || islemci(c, w, h, M);
+  }
+  function ekranKarti(c, w, h, M) {
+    const k = document.createElement("canvas"); k.width = w; k.height = h; const g = k.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true }); if (!g) return null;
+    try {
+      if (Math.max(c.width, c.height, w, h) > g.getParameter(g.MAX_TEXTURE_SIZE) || g.drawingBufferWidth !== w || g.drawingBufferHeight !== h) return null;
+      const p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }`], [g.FRAGMENT_SHADER, `#version 300 es
+precision highp float; precision highp sampler2D; uniform sampler2D t; uniform mat3 M; uniform vec2 S; uniform float H; out vec4 o;
+vec4 cr(float f){ float a=f*f,b=a*f; return .5*vec4(-b+2.*a-f,3.*b-5.*a+2.,-3.*b+4.*a+f,b-a); }
+void main(){ vec3 q=M*vec3(gl_FragCoord.x,H-gl_FragCoord.y,1); vec2 u=q.xy/q.z+S*.5-.5; ivec2 b=ivec2(floor(u)),e=ivec2(S)-1; vec2 f=fract(u); vec4 X=cr(f.x),Y=cr(f.y); vec3 a=vec3(0),mn=vec3(1),mx=vec3(0);
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec3 v=texelFetch(t,clamp(b+ivec2(x-1,y-1),ivec2(0),e),0).rgb; a+=v*X[x]*Y[y]; if(x>0&&x<3&&y>0&&y<3){mn=min(mn,v);mx=max(mx,v);} }
+  o=vec4(clamp(a,mn-.02,mx+.02),1); }`]]) { const q = g.createShader(t); g.shaderSource(q, s); g.compileShader(q); g.attachShader(p, q); }
+      g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) return null; g.useProgram(p); g.bindVertexArray(g.createVertexArray()); g.bindTexture(g.TEXTURE_2D, g.createTexture());
+      for (const q of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, q, g.NEAREST); for (const q of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, q, g.CLAMP_TO_EDGE);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c); g.uniformMatrix3fv(g.getUniformLocation(p, "M"), true, M); g.uniform2f(g.getUniformLocation(p, "S"), c.width, c.height); g.uniform1f(g.getUniformLocation(p, "H"), h);
+      g.viewport(0, 0, w, h); g.enable(g.SCISSOR_TEST); for (let y = 0; y < h; y += 1024) for (let x = 0; x < w; x += 1024) { g.scissor(x, y, 1024, 1024); g.drawArrays(g.TRIANGLES, 0, 3); g.flush(); }
+      if (g.isContextLost() || g.getError()) return null; const [o, x] = make(w, h); x.drawImage(k, 0, 0); return o;
+    } finally { g.getExtension("WEBGL_lose_context")?.loseContext(); free(k); }
+  }
+  function islemci(c, w, h, M) {
+    const W = c.width, H = c.height, [k, kx] = make(W, H, true); kx.drawImage(c, 0, 0); const s = kx.getImageData(0, 0, W, H).data; free(k); const [o, x] = make(w, h), id = x.createImageData(w, h), d = id.data;
+    for (let y = 0, i = 0; y < h; y++) for (let X = 0; X < w; X++, i += 4) {
+      const px = X + .5, py = y + .5, z = M[6] * px + M[7] * py + M[8], u = clamp((M[0] * px + M[1] * py + M[2]) / z + W / 2 - .5, 0, W - 1), v = clamp((M[3] * px + M[4] * py + M[5]) / z + H / 2 - .5, 0, H - 1);
+      const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0, a = (y0 * W + x0) * 4, b = x0 < W - 1 ? a + 4 : a, e = y0 < H - 1 ? W * 4 : 0;
+      for (let j = 0; j < 3; j++) d[i + j] = (s[a + j] * (1 - fx) + s[b + j] * fx) * (1 - fy) + (s[a + e + j] * (1 - fx) + s[b + e + j] * fx) * fy; d[i + 3] = 255;
+    }
+    x.putImageData(id, 0, 0); return o;
+  }
+
+  /* ---------- İmza ---------- */
+  // Kâğıdın her yerdeki kendi açıklığı bulunur, ondan koyu olan mürekkep sayılır; gölgeli çekim de çalışır.
+  function imza(c, renk) {
+    const W = c.width, H = c.height, k = Math.min(1, 96 / Math.max(W, H)), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
+    const [q, qx] = make(W, H, true); qx.drawImage(c, 0, 0); const im = qx.getImageData(0, 0, W, H), d = im.data, Y = new Float32Array(W * H), P = new Float32Array(w * h);
+    for (let i = 0; i < Y.length; i++) { Y[i] = luma(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); const j = Math.min(h - 1, ((i / W | 0) * k) | 0) * w + Math.min(w - 1, (i % W) * k | 0); if (Y[i] > P[j]) P[j] = Y[i]; }
+    let Z = P; for (let t = 0; t < 5; t++) { const N = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0, s = 0, n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = Z[clamp(y + b, 0, h - 1) * w + clamp(x + a, 0, w - 1)]; m = Math.max(m, v); s += v; n++; } N[y * w + x] = t < 3 ? m : s / n; } Z = N; }
+    const D = new Float32Array(W * H), hist = new Uint32Array(256);
+    for (let y = 0, i = 0; y < H; y++) { const v = clamp(y * k - .5, 0, h - 1), y0 = v | 0, y1 = Math.min(h - 1, y0 + 1), fy = v - y0; for (let x = 0; x < W; x++, i++) { const u = clamp(x * k - .5, 0, w - 1), x0 = u | 0, x1 = Math.min(w - 1, x0 + 1), fx = u - x0, b = (Z[y0 * w + x0] * (1 - fx) + Z[y0 * w + x1] * fx) * (1 - fy) + (Z[y1 * w + x0] * (1 - fx) + Z[y1 * w + x1] * fx) * fy; D[i] = clamp(1 - Y[i] / Math.max(24, b), 0, 1); hist[D[i] * 255 | 0]++; } }
+    // En koyu binde ikinin ortası mürekkebin koyuluğu sayılır
+    let s = 0, i = 255; for (; i > 0 && s < W * H * .002; i--) s += hist[i]; const koyu = i / 255; if (koyu < .16) throw new Error("İmza bulunamadı. Beyaz kâğıtta koyu kalemle atılmış imzayı yakından çek.");
+    const lo = Math.max(.07, koyu * .26), hi = Math.max(lo + .06, koyu * .68), A = new Uint8Array(W * H); let dolu = 0; for (let j = 0; j < A.length; j++) { A[j] = soft(D[j], lo, hi) * 255; if (A[j] > 100) dolu++; }
+    if (dolu > W * H * .22) throw new Error("Kâğıdın dışında kalan yerler var. Önce Düzen sekmesinden yalnız kâğıt kalacak şekilde kırp.");
+    // Tek tük benekler silinir: birbirine değen noktalar sayılır, çok küçük kümeler atılır
+    const en = Math.max(12, W * H * 12e-6), S = new Uint8Array(W * H), kuyruk = new Int32Array(W * H); let l = W, t = H, r = -1, b = -1;
+    for (let j = 0; j < A.length; j++) if (A[j] > 40 && !S[j]) { let bas = 0, son = 0; kuyruk[son++] = j; S[j] = 1; while (bas < son) { const p = kuyruk[bas++], x = p % W; for (const n of [x ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < A.length && !S[n] && A[n] > 40) { S[n] = 1; kuyruk[son++] = n; } }
+      if (son < en) { for (let m = 0; m < son; m++) A[kuyruk[m]] = 0; } else for (let m = 0; m < son; m++) { const p = kuyruk[m], x = p % W, y = p / W | 0; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; } }
+    if (r < 0) throw new Error("İmza bulunamadı. Beyaz kâğıtta koyu kalemle atılmış imzayı yakından çek.");
+    const R = renk ? hex(renk) : null; for (let j = 0; j < A.length; j++) { const a = A[j] / 255; if (R) { d[j * 4] = R[0]; d[j * 4 + 1] = R[1]; d[j * 4 + 2] = R[2]; } else if (a > 0) for (let m = 0; m < 3; m++) d[j * 4 + m] = clamp((d[j * 4 + m] - 235 * (1 - a)) / Math.max(a, .25), 0, 255); d[j * 4 + 3] = A[j]; }
+    qx.putImageData(im, 0, 0); const m = Math.round(Math.max(r - l, b - t) * .04) + 4, X = Math.max(0, l - m), Yy = Math.max(0, t - m), OW = Math.min(W, r + m + 1) - X, OH = Math.min(H, b + m + 1) - Yy, [o, ox] = make(OW, OH); ox.drawImage(q, -X, -Yy); free(q); return o;
+  }
+
+  return { perspektif, imza, sticker, lips, redEye, eyesBright, dehaze, tilt, mirror, split, polaroid, duo };
 })();

@@ -11,9 +11,8 @@ const Kesfet = (() => {
   function slaytDene() { document.querySelector("[name=ssize2][value='1080x1080']").checked = true; const l = items.filter(i => i.ornek && !i.video).slice(-FILM.slayt.length); olunca(() => l.every(i => i.still), () => { yalniz = l; try { $("slide").click(); } finally { yalniz = null; } }); } // kişinin kendi fotoğrafları karışmaz
   const olunca = (k, is, n = 100) => k() ? is() : n && setTimeout(olunca, 100, k, is, n - 1);
   const ORNEK = [
-    ["arka", "Arka planı sil", "Kişi ya da eşya kalır, arkası gider.", "insan", GO.arka, KISI],
+    ["arka", "Arka planı sil", "Kişi, hayvan ya da eşya kalır, arkası gider.", "insan", GO.arka, KISI],
     ["galata", "Eski İstanbul'u renklendir", "1923'te Galata Köprüsü. Renkler tahmindir.", "eski yer", GO.renkli, "İlk seferde 8 MB iner, sonra internetsiz çalışır.", { ...GO.renkli, set: { ...GO.renkli.set, sa: .6 } }],
-    ["cikart", "Çıkartma yap", "Kişiyi ya da hayvanı arkasından ayırır, mesajlarda kullanacağın çıkartmayı yapar.", "esya renk", git("cikart"), KISI, git("cikart", { run: bas("stick") })],
     ["maket", "Maket gibi göster", "Yüksekten çekilen şehri oyuncak gibi gösterir.", "yer", git("minyatur"), "", git("minyatur", { run: bas("tiltGo") })],
     ["slayt", "Fotoğraflardan video", "Dört fotoğraf sırayla geçer, yavaşça yakınlaşır. Sessiz video olur.", "yer renk", git("slayt"), "", git("slayt", { run: slaytDene })],
     ["duzelt", "Benim için düzelt", "Fotoğrafa bakar, ışığını ve rengini kendi ayarlar. Üç sonuçtan birini seçersin.", "eski", { tab: "net", run: bas("fix") }],
@@ -24,15 +23,20 @@ const Kesfet = (() => {
     ["sil", "Nesne sil", "İstemediğin kişiyi ya da eşyayı boya, fotoğraftan kaybolsun.", "yer", GO.sil, "İlk seferde 14 MB iner, sonra internetsiz çalışır.", 0, 62],
     ["profil", "Arkayı düz renk yap", "Profil ve özgeçmiş fotoğrafı için sade bir zemin.", "insan", { tab: "arka", set: { bg: "color", bgc: "#d9e4e8" } }, KISI],
     ["cizim", "Çizime çevir", "Fotoğrafı karakalem, çizgi film ya da gazete gibi gösterir.", "renk", GO.cizim],
+    ["cikart", "Çıkartma yap", "Kişiyi ya da hayvanı arkasından ayırır, mesajlarda kullanacağın çıkartmayı yapar.", "esya renk", git("cikart"), KISI, git("cikart", { run: bas("stick") })],
     ["belge", "Belge tara", "Eğik çekilmiş kâğıdı düzeltir, okunaklı yapar.", "esya", GO.belge, "", 0, 6],
     ["renkli", "Eski fotoğrafı renklendir", "1902'den bir aile fotoğrafı. Renkler tahmindir.", "eski", GO.renkli, "İlk seferde 8 MB iner, sonra internetsiz çalışır."],
     ["bulanik", "Arkayı bulanıklaştır", "Kişiyi öne çıkarır, arkasını yumuşatır.", "insan", GO.bulanik, KISI],
     ["isik", "Karanlığı aydınlat", "Karanlıkta kalan yerleri açar, parlak yerleri korur.", "yer", GO.isik],
     ["sipsak", "Şipşak çerçeve", "Beyaz kenar ekler, altına notunu yazar.", "renk esya", git("polaroid"), "", git("polaroid", { run: () => { $("polT").value = "Pazar kahvaltısı"; $("polGo").click(); } })],
-    ["gizle", "Yüzleri gizle", "Paylaşmadan önce yüzleri okunmaz hale getirir.", "insan", GO.gizle],
+    ["gizle", "Yüzleri gizle", "Paylaşmadan önce yüzleri okunmaz hâle getirir.", "insan", GO.gizle],
     ["sicak", "Hazır renkler", "Tek dokunuşla fotoğrafın havasını değiştirir.", "renk", GO.sicak],
     ["pus", "Sisi azalt", "Sisli ya da soluk duran manzarayı açar.", "yer", GO.pus],
   ].map(([id, ad, soz, konu, go, not, dene, dur]) => ({ id, ad, soz, konu, go, not, dene: dene || go, dur: dur || 50 })); // dur: karşılaştırma çizgisinin duracağı yer
+  // Örnek ekranındaki asıl düğme aracın işini söyler; adı bir iş olmayan örneklerin düğmesi burada
+  const DUGME = { galata: "Eski fotoğrafı renklendir", slayt: "Video hazırla", duzelt: "Fotoğrafımı düzelt", urun: "Ürün fotoğrafı hazırla", sipsak: "Şipşak çerçeve ekle", sicak: "Hazır renk uygula" };
+  // Her konunun ve araç grubunun tonu; sıraları KONU ve ARAC ile aynı
+  const KTON = ["gul", "seftali", "tereyagi", "adacayi", "gok", "lavanta"], ATON = ["seftali", "gul", "adacayi", "gok", "lavanta", "tereyagi", "gok"];
   const KONU = [["", "Hepsi"], ["insan", "İnsan"], ["eski", "Eski fotoğraf"], ["yer", "Manzara"], ["esya", "Hayvan ve eşya"], ["renk", "Renk ve efekt"]];
 
   // Her satır: simge, ad, ne işe yarar, aramada geçebilecek başka sözler, başlatacağı iş, varsa örneği
@@ -42,11 +46,13 @@ const Kesfet = (() => {
       ["t:net", "Bulanığı netleştir", "Çizgileri belirginleştirir, fotoğrafı büyütür.", "net keskin büyüt kalite çözünürlük flu gürültü kum hd 4k", GO.net, "net"],
       ["t:renk", "Karanlığı aydınlat", "Karanlık yerleri açar, parlak yerleri korur.", "ışık gece karanlık parlaklık aç", GO.isik, "isik"],
       ["t:renk", "Işık ve renk ayarı", "Parlaklık, kontrast, canlılık ve sıcaklık.", "kontrast parlaklık doygunluk ton ışık koyu açık", { tab: "renk", set: { br: .15 } }],
+      ["t:renk", "Tek rengi ayarla", "Yalnız göğü mavileştirir ya da yaprağı canlandırır.", "mavi yeşil gökyüzü yaprak renk değiştir hsl", { tab: "renk", run: () => goster2("rkbox") }],
       ["t:renk", "Siyah beyaz yap", "Renkleri kaldırır, gölgeleri korur.", "siyah beyaz gri nostalji", { tab: "renk", set: { ...PRESETS["Siyah beyaz"] } }],
       ["t:renk", "Hazır renkler", "Tek dokunuşla renk havasını değiştirir.", "filtre canlı sıcak soğuk sinema", GO.sicak, "sicak"],
       ["t:renk", "Eski fotoğrafı renklendir", "Siyah beyaz fotoğrafa tahmini renk verir.", "siyah beyaz nostalji aile renk ver", GO.renkli, "renkli"],
       ["pus", "Sisi azalt", "Sisli ya da soluk manzarayı açar.", "pus sis duman soluk", GO.pus, "pus"],
       ["t:duzen", "Kırp, döndür, düzelt", "Kenarı keser, yan duran fotoğrafı düzeltir.", "kes çevir eğim oran yamuk yan", { tab: "duzen" }],
+      ["perspektif", "Perspektif düzelt", "Arkaya yatan binayı, tabelayı ve tabloyu dik gösterir.", "eğik bina yamuk dik mimari tablo tabela düzelt", git("perspektif")],
       ["#studyoAc", "Stüdyo", "Katman, fırça ve seçimle ayrıntılı çalışırsın.", "photoshop katman fırça maske elle seçim", { tab: "arac", run: () => $("studio").click() }]]],
     ["Yüzüm güzel çıksın", [
       ["cilt", "Cilt ve diş", "Cildi yumuşatır, dişleri beyazlatır.", "pürüz sivilce leke beyazlat yüz pürüzsüz rötuş güzel", { tab: "yuz", set: { skin: .4, teeth: .4 } }],
@@ -54,7 +60,7 @@ const Kesfet = (() => {
       ["makyaj", "Ruj ve gözler", "Dudağa renk verir, gözleri parlatır.", "makyaj dudak yüz güzel", { tab: "yuz", set: { lip: .45, gl: .4 } }],
       ["t:yuz", "Kırmızı gözü düzelt", "Flaştan kızaran gözü düzeltir.", "flaş", { tab: "yuz", set: { red: true } }]]],
     ["Sil, gizle, arkayı değiştir", [
-      ["sil", "Nesne sil", "Boyadığın kişiyi ya da eşyayı çıkarır.", "kaldır temizle leke sivilce yok et insan çıkar yazıyı tarihi", GO.sil, "sil"],
+      ["sil", "Nesne sil", "Boyadığın kişiyi ya da eşyayı çıkarır.", "kaldır temizle leke sivilce yok et insan çıkar yazıyı tarihi arkadaki adam kişi turist", GO.sil, "sil"],
       ["zemin", "Arka planı sil", "Kişi ya da eşya kalır, arkası boş olur.", "arka fon dekupe saydam zemin", GO.arka, "arka"],
       ["t:arka", "Arkayı bulanıklaştır", "Kişiyi öne çıkarır, arkasını yumuşatır.", "portre arka plan fon bokeh", GO.bulanik, "bulanik"],
       ["t:arka", "Arkayı düz renk yap", "Kişinin arkasına seçtiğin rengi koyar.", "arka plan fon değiştir profil cv özgeçmiş linkedin renk", { tab: "arka", set: { bg: "color", bgc: "#d9e4e8" } }, "profil"],
@@ -62,13 +68,14 @@ const Kesfet = (() => {
       ["t:yuz", "Yüzleri gizle", "Yüzleri mozaikle, bulanıkla ya da siyahla kapatır.", "sansür mozaik gizlilik yüz", GO.gizle, "gizle"],
       ["#gizleAc", "Parmağınla gizle", "Boyadığın yazıyı ya da plakayı okunmaz yapar.", "sansür plaka numara karala kapat", { tab: "yazi", run: bas("brush") }]]],
     ["Resmi iş ve satış", [
-      ["vesika", "Vesikalık hazırla", "Yüzü ortalar, zemini beyaz yapar.", "pasaport kimlik biyometrik ehliyet", GO.vesika, "vesika"],
+      ["vesika", "Vesikalık hazırla", "Kimlik, vize ve ABD ölçülerinde hazırlar.", "pasaport kimlik biyometrik ehliyet vize schengen amerika", GO.vesika, "vesika"],
       ["belge", "Belge tara", "Eğik çekilmiş kâğıdı düz sayfa yapar.", "kağıt fatura evrak tarayıcı", GO.belge, "belge"],
-      ["pdf", "PDF yap", "Fotoğrafları sırayla A4 sayfası yapar.", "belge evrak dosya", git("pdf")],
+      ["imza", "İmza çıkar", "Kâğıttaki imzayı saydam resme çevirir.", "imza kaşe saydam png arka plan", git("imza")],
+      ["pdf", "PDF yap", "Fotoğrafları A4 sayfası yapar, istersen dosyayı küçültür.", "belge evrak dosya mb küçült", git("pdf")],
       ["urun", "Ürün fotoğrafı", "Ürünü beyaz zemine ortalar, gölge koyar.", "satış ilan pazar trendyol eşya", GO.urun, "urun"],
       ["filigran", "Üstüne adını yaz", "Adını bütün görüntüye silik yazar.", "filigran imza telif koruma", git("filigran")],
       ["t:cikti", "Dosya boyutunu sınırla", "Başvuru için fotoğrafı istenen boyuta küçültür.", "kb küçült jpg png başvuru", { tab: "cikti" }]]],
-    ["Eğlenceli hale getir", [
+    ["Eğlenceli hâle getir", [
       ["efekt", "Çizime çevir", "Karakalem, çizgi film ya da gazete gibi.", "efekt sanat karikatür", GO.cizim, "cizim"],
       ["cikart", "Çıkartma yap", "Kişiyi ya da hayvanı ayırır, çevresine beyaz kenar ekler.", "sticker whatsapp etiket", git("cikart"), "cikart"],
       ["polaroid", "Şipşak çerçeve", "Beyaz kenar ekler, altına notunu yazar.", "polaroid anı", git("polaroid"), "sipsak"],
@@ -78,9 +85,9 @@ const Kesfet = (() => {
       ["minyatur", "Maket gibi göster", "Yüksekten çekilen yeri maket gibi gösterir.", "minyatür tilt oyuncak", git("minyatur"), "maket"],
       ["ayna", "Yarısını yansıt", "Seçtiğin yarıyı karşı tarafa yansıtır.", "ayna simetri", git("ayna")]]],
     ["Birleştir ve paylaş", [
-      ["kolaj", "Kolaj", "2 ile 9 fotoğrafı tek karede toplar.", "birleştir yan yana", git("kolaj")],
+      ["kolaj", "Kolaj", "2-9 fotoğrafı tek karede toplar.", "birleştir yan yana", git("kolaj")],
       ["slayt", "Fotoğraflardan video", "Fotoğrafların sırayla geçtiği sessiz video yapar.", "slayt sunum klip", git("slayt"), "slayt"],
-      ["boyut", "Paylaşım boyutu", "Instagram, WhatsApp ya da kapak boyuna getirir.", "sosyal medya hikaye reels profil durum story", git("boyut")],
+      ["boyut", "Paylaşım boyutu", "Instagram, WhatsApp, LinkedIn ya da kapak boyuna getirir.", "sosyal medya linkedin youtube hikaye reels profil durum story", git("boyut")],
       ["oncesi", "Öncesi ve sonrası videosu", "Yaptığın değişikliği kayan çizgiyle gösteren video yapar.", "karşılaştır reels tiktok paylaş fark", git("oncesi")],
       ["kaydirma", "Kaydırmalı gönderi", "Geniş fotoğrafı yana kaydırılan 2-5 kareye böler.", "instagram carousel panorama albüm yan yana", git("kaydirma")],
       ["serit", "Fotoğraf şeridi", "2-4 fotoğrafı kabinde çekilmiş gibi alt alta dizer.", "photobooth kabin vesikalık anı arkadaş kolaj", git("serit")],
@@ -90,7 +97,7 @@ const Kesfet = (() => {
       ["sabit", "Titremeyi azalt", "Sallanan videoyu sakinleştirir, kenarlardan biraz kırpar.", "sallantı sabitle", GO.sabit],
       ["muzik", "Müzik ekle", "Videoya seçtiğin müziği koyar.", "şarkı ses", git("muzik", { v: 1 })],
       ["dikey", "Dik ekrana sığdır", "Yatay videoyu hikâye boyuna getirir, boşluğu doldurur.", "dikey reels tiktok story oran 9:16 yatay", git("dikey", { v: 1 })],
-      ["birles", "Videoları birleştir", "2 ile 10 videoyu sırayla tek video yapar.", "ekle montaj", git("birles", { v: 1 })],
+      ["birles", "Videoları birleştir", "2-10 videoyu sırayla tek video yapar.", "ekle montaj", git("birles", { v: 1 })],
       ["gif", "GIF yap", "Kısa bölümü sessiz, dönen bir görüntüye çevirir.", "hareketli resim video", GO.gif],
       ["geri", "Geriye oynat", "İlk 10 saniyeyi tersten ve sessiz oynatır.", "ters video", git("geri", { v: 1 })],
       ["bumerang", "İleri geri oynat", "1,5 saniyeyi ileri geri ve sessiz oynatır.", "bumerang boomerang döngü video", git("bumerang", { v: 1 })],
@@ -123,11 +130,11 @@ const Kesfet = (() => {
     b.append(k, el("b", "", o.ad), el("small", "", o.soz)); b.onclick = () => ac(o.id);
     b.onpointerenter = b.onpointerleave = e => { if (e.pointerType === "mouse" && k.dataset.bitti) yay(k, ...nokta(e, k), e.type === "pointerleave"); }; return b;
   }
-  const ORAN = { renkli: 1.147, sil: 1.104, isik: 1.554, arka: 0.886, urun: 1, cizim: 0.873, vesika: 0.833, pus: 1.333, belge: 1.705, bulanik: 0.923, sicak: 1.08, net: 1.261, sipsak: 1.012, gizle: 1.155, duzelt: 1.489, galata: 1.363, cikart: 1, maket: 1.876, ikirenk: 1.05, profil: 1.587, slayt: 1 }; // en/boy oranı: resimler inmeden yer ayrılsın diye
+  const ORAN = { renkli: 1.147, sil: 1.104, isik: 1.554, arka: 0.917, urun: 1, cizim: 0.873, vesika: 0.833, pus: 1.333, belge: 1.705, bulanik: 0.923, sicak: 1.08, net: 1.261, sipsak: 1.012, gizle: 1.155, duzelt: 1.489, galata: 1.363, cikart: 1, maket: 1.876, ikirenk: 1.05, profil: 1.587, slayt: 1 }; // en/boy oranı: resimler inmeden yer ayrılsın diye
   function duvar() {
     const kutu = $("cards"), n = innerWidth < 640 ? 2 : innerWidth < 1100 ? 3 : 4, l = ORNEK.filter(o => !konu || o.konu.split(" ").includes(konu)), sut = Array.from({ length: n }, () => el("div", "sutun"));
-    const kart = l.map(karo); kart.forEach((k, i) => sut[i % n].append(k)); kutu.replaceChildren(...sut);
-    diz(kart.map(k => k.offsetHeight + 24), n).forEach((s, i) => sut[s].append(kart[i])); // boylar ölçülür, sonra sütunlara dağıtılır
+    const kart = l.map(karo), en = (innerWidth - (n < 3 ? 51 : 118)) / n, ilk = diz(l.map(o => en / (ORAN[o.id] || 1) + 21 * Math.ceil(o.ad.length * 7.9 / en) + 19.5 * Math.ceil(o.soz.length * 6.7 / en) + 34), n); kart.forEach((k, i) => sut[ilk[i]].append(k)); kutu.replaceChildren(...sut); // önce boylar tahmin edilir
+    const son = diz(kart.map(k => k.offsetHeight + 24), n), fark = son.findIndex((s, i) => s !== ilk[i]); if (fark >= 0) for (let i = fark; i < l.length; i++) sut[son[i]].append(kart[i]); // sonra gerçek boyla yalnız yeri değişenler taşınır
     kutu.dataset.n = n;
     if (!("IntersectionObserver" in window) || sakin.matches) { kutu.querySelectorAll(".res").forEach(k => hazirla(k).then(() => ackarti(k), () => {})); return; }
     goz?.disconnect(); once?.disconnect(); once = new IntersectionObserver(g => { for (const q of g) if (q.isIntersecting) { once.unobserve(q.target); hazirla(q.target).catch(() => {}); } }, { root: document.querySelector(".mscroll"), rootMargin: "500px 0px" }); goz = new IntersectionObserver(g => { for (const q of g) if (q.isIntersecting) { goz.unobserve(q.target); hazirla(q.target).then(() => setTimeout(() => ackarti(q.target), 250 + 180 * (Math.random() * 3 | 0)), () => setTimeout(() => q.target.isConnected && goz.observe(q.target), 8000)); } }, { threshold: .55 });
@@ -147,7 +154,7 @@ const Kesfet = (() => {
   let filmAdres = null;
   function film(o) {
     const f = $("ornekFilm"), k = $("ornekKiyas"), v = !!FILM[o?.id]; f.replaceChildren(); if (filmAdres) URL.revokeObjectURL(filmAdres); filmAdres = null; f.hidden = !v; k.hidden = v;
-    $("ornekSec").textContent = v ? "Kendi fotoğraflarınla dene" : "Kendi fotoğrafında dene"; $("ornekDene").textContent = v ? "Bu fotoğraflarla dene" : "Bu fotoğrafla dene"; if (!v) return;
+    if (!v) return;
     const m = el("video"); m.muted = m.loop = m.playsInline = m.controls = true; m.poster = res(o.id, 2); m.setAttribute("aria-label", o.ad + ", örnek video"); f.append(m);
     fetch("o-" + o.id + ".mp4").then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(b => { if (!m.isConnected || !$("ornek").open) return; m.src = filmAdres = URL.createObjectURL(b); if (!sakin.matches) m.play().catch(() => {}); }).catch(() => { if (m.isConnected) $("ornekNot").textContent = "Video açılamadı. İnternetini kontrol edip yeniden dene."; });
   }
@@ -156,7 +163,7 @@ const Kesfet = (() => {
   let simdi = null, acilis = 0;
   function ac(id) {
     const o = bul(id), d = $("ornek"), k = $("ornekKiyas"); simdi = o; film(o); $("ornekDene").disabled = false; const [son, on] = k.querySelectorAll("img"); const no = ++acilis, ac1 = () => no === acilis && k.classList.remove("bekle"); k.classList.add("bekle"); setTimeout(ac1, 1800); on.src = res(id, 1); son.src = res(id, 2); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası";
-    k.style.setProperty("--ar", ORAN[id] || 1); $("ornekAd").textContent = o.ad; $("ornekSoz").textContent = o.soz; $("ornekNot").textContent = o.not || "İnternetsiz de çalışır."; const s = k.querySelector("input"); s.value = o.dur; s.oninput(); etiket(k, o.dur);
+    k.style.setProperty("--ar", ORAN[id] || 1); $("ornekAd").textContent = o.ad; $("ornekSec").textContent = DUGME[id] || o.ad; $("ornekSoz").textContent = o.soz; $("ornekNot").textContent = o.not || "İnternetsiz de çalışır."; const s = k.querySelector("input"); s.value = o.dur; s.oninput(); etiket(k, o.dur);
     const i = ORNEK.indexOf(o), sira = [...ORNEK.slice(i + 1), ...ORNEK.slice(0, i)], kon = o.konu.split(" "), ayni = sira.filter(q => q.konu.split(" ").some(x => kon.includes(x))).slice(0, 2), l = [...ayni, ...sira.filter(q => !ayni.includes(q))].slice(0, 4); // ikisi benzer, ikisi sıradaki: gezdikçe değişir
     $("ornekBenzer").replaceChildren(...l.map(q => { const b = el("button", "mini"); b.append(resim(q.id, 2), el("span", "", q.ad)); b.onclick = () => ac(q.id); return b; }));
     if (!d.open) d.showModal(); d.scrollTop = 0; if (FILM[id]) return ac1(); $("ornekAd").focus?.({ preventScroll: true });
@@ -180,12 +187,12 @@ const Kesfet = (() => {
     // Sözlerin başı karşılaştırılır ("fonu" ile "fon" aynıdır); en çok sözü tutan araçlar kalır
     const q = kok(aranan).trim().split(/[^a-z0-9]+/).filter(w => w && !BOS.has(w)), kutu = $("aracListe"), o = [];
     const yok = /\S/.test(aranan) && !/[a-z0-9]/.test(sade(aranan)); // yalnız simge ya da başka alfabe
-    const uy = (w, t) => t.startsWith(w) || (w.length > 4 && t.startsWith(w.slice(0, 5))) || (t.length > 2 && w.startsWith(t));
+    const uy = (w, t) => w.startsWith("argadag") ? t.startsWith("argadag") : t.startsWith(w) || (w.length > 4 && t.startsWith(w.slice(0, 5))) || (t.length > 2 && w.startsWith(t));
     const puan = ([, a, s, ek]) => { const A = kok(a).split(/[^a-z0-9]+/), T = kok([s, ek].join(" ")).split(/[^a-z0-9]+/); return q.reduce((n, w) => n + (A.some(t => uy(w, t)) ? 1.6 : T.some(t => w.length < 4 ? t === w : uy(w, t)) ? 1 : 0), 0); };
     const P = new Map(ARAC.flatMap(([, l]) => l.map(r => [r, puan(r)]))), en = Math.max(...P.values());
     for (const [ad, l] of ARAC) {
       const uyan = l.filter(r => !yok && (!q.length || (P.get(r) >= 1 && P.get(r) > en - (q.length === 1 ? .65 : .5)))); if (!uyan.length) continue;
-      const g = el("section", "agrup"); g.append(el("h3", "", ad)); const u = el("div", "aliste");
+      const g = el("section", "agrup"); g.dataset.ton = ATON[ARAC.findIndex(r => r[0] === ad)]; g.append(el("h3", "", ad)); const u = el("div", "aliste");
       for (const [ik, a, s, , go, orn] of uyan) { const b = el("button", "asatir"), y = el("span", "ayazi"); y.append(el("b", "", a), el("small", "", s)); b.append(simge(ik), y); if (orn) { const m = resim(orn, 2); b.append(m); } b.onclick = () => orn ? ac(orn) : ask(go); u.append(b); }
       g.append(u); o.push(g);
     }
@@ -233,7 +240,7 @@ const Kesfet = (() => {
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const sec = $("vitrinSec"); VITRIN.forEach((id, i) => { const b = el("button"); b.append(resim(id, 2)); b.setAttribute("aria-label", bul(id).ad); b.onclick = () => vitrin(i); sec.append(b); });
     $("vitrinDene").onclick = () => ac(VITRIN[vit]);
-    for (const [k, ad] of KONU) { const b = el("button", "pill", ad); b.setAttribute("aria-pressed", k === ""); b.onclick = () => { konu = k; [...$("konular").children].forEach(q => q.setAttribute("aria-pressed", q === b)); duvar(); }; $("konular").append(b); }
+    for (const [i, [k, ad]] of KONU.entries()) { const b = el("button", "pill", ad); b.dataset.ton = KTON[i]; b.setAttribute("aria-pressed", k === ""); b.onclick = () => { konu = k; [...$("konular").children].forEach(q => q.setAttribute("aria-pressed", q === b)); duvar(); }; $("konular").append(b); }
     document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar");
     $("aracAra").oninput = e => { araclar(e.target.value); const n = $("aracListe").querySelectorAll("button").length; $("aracSay").textContent = !e.target.value.trim() ? "" : n === ARAC.reduce((t, [, l]) => t + l.length, 0) ? "Bütün araçlar. Ne yapmak istediğini yaz." : n ? n + " araç bulundu." : "Araç bulunamadı."; };
     for (const k of [$("vitrin"), $("ornekKiyas")]) { const s = k.querySelector("input"), oku = () => etiket(k, +s.value); s.addEventListener("input", oku); for (const t of ["pointerdown", "pointermove"]) k.addEventListener(t, oku); } $("ornekKapat").onclick = kapat; $("ornek").addEventListener("close", () => film(null)); $("ornek").onclick = e => { if (e.target === $("ornek")) kapat(); };
@@ -243,7 +250,8 @@ const Kesfet = (() => {
     vitrin(0); geriTusu();
     (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { if (!$("aracListe").children.length) araclar(); }, { timeout: 4000 }); // liste boşta hazırlanır, bölüm beklemeden açılır
     let kuruldu = false; const sonra = () => { if (!kuruldu) { kuruldu = true; duvar(); } }; // duvar ekranın altında kalır, ilk görüntüyü bekletmesin
-    const goster2 = () => { document.body.classList.remove("ilk"); sonra(); }; requestAnimationFrame(() => setTimeout(goster2, 0)); setTimeout(goster2, 400);
+    const goster2 = () => { document.body.classList.remove("ilk"); requestAnimationFrame(() => setTimeout(sonra, 0)); setTimeout(sonra, 300); }; // önce sayfanın altı çizilir, duvar ayrı işte kurulur
+    requestAnimationFrame(() => setTimeout(goster2, 0)); setTimeout(goster2, 400);
   }
   return { kur, goster, ac, ORNEK, ORAN, ARAC, SOZ, get bolum() { return bolum; } };
 })();

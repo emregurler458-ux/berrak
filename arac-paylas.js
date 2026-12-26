@@ -38,7 +38,9 @@ const AracPaylas = (() => {
     }
     return p - a;
   }
-  const tarihSade = s => String(s || "").replace(/[^0-9 '.\-]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
+  const AYLAR = ["oca", "şub", "mar", "nis", "may", "haz", "tem", "ağu", "eyl", "eki", "kas", "ara"], DUZ = { sub: "şub", agu: "ağu" };
+  // 26/12/2026, 26,12,2026 ve 26 Aralık 2026 de okunur
+  const tarihSade = s => String(s || "").toLocaleLowerCase("tr").replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, " ").replace(/[a-zçğıöşü]+/g, a => { a = a.slice(0, 3); const n = AYLAR.indexOf(DUZ[a] || a); return n < 0 ? "" : " " + String(n + 1).padStart(2, "0") + " "; }).replace(/[/,:]/g, ".").replace(/[’‘`´]/g, "'").replace(/[–—]/g, "-").replace(/[^0-9 '.\-]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
   const bugun = (d = new Date()) => [d.getDate(), d.getMonth() + 1].map(v => String(v).padStart(2, "0")).join(" ") + " '" + String(d.getFullYear() % 100).padStart(2, "0");
   function dijital(src, { flas = true, tarih = "" } = {}) {
     const k = Math.min(1, 2048 / Math.max(src.width, src.height)), W = Math.max(1, Math.round(src.width * k)), H = Math.max(1, Math.round(src.height * k)), [c, x] = make(W, H, true);

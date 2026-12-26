@@ -1,17 +1,17 @@
 "use strict";
-// Yapay zeka parçaları, hepsi cihazda çalışır, internete istek atmaz:
+// Yapay zekâ parçaları, hepsi cihazda çalışır, internete istek atmaz:
 //  upscale: Real-ESRGAN ile netleştirme, faces: YuNet ile yüz bulma, subject: U-2-Net ile kişi/nesne ayırma
 const AI = (() => {
   const WORKER = typeof document === "undefined"; if (WORKER) self.window = self;
   let base = null, sr = null, gone = null, gen = 0; const nets = {};
   const script = async src => WORKER ? importScripts(src) : new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = src; s.onload = ok;
-    s.onerror = () => { s.remove(); no(new Error("Yapay zeka dosyası yüklenemedi. İnternete bağlanıp tekrar dene.")); }; document.head.append(s);
+    s.onerror = () => { s.remove(); no(new Error("Yapay zekâ dosyası yüklenemedi. İnternete bağlanıp tekrar dene.")); }; document.head.append(s);
   });
   const start = () => base ||= (async () => {
     if (!window.tf) await script("tf.min.js");
     if (WORKER) { await script("tf-backend-wasm.min.js"); if (!await tf.env().getAsync("WASM_HAS_SIMD_SUPPORT")) throw new Error("simd yok"); tf.wasm.setWasmPaths("./"); if (!await tf.setBackend("wasm")) throw new Error("wasm yok"); return tf.ready(); }
-    if (!await tf.setBackend("webgl")) throw new Error("Yapay zeka bu cihazda çalışmıyor. Diğer araçları kullanabilirsin.");
+    if (!await tf.setBackend("webgl")) throw new Error("Yapay zekâ bu cihazda çalışmıyor. Diğer araçları kullanabilirsin.");
     await tf.ready();
     // Kullanılmayan ekran kartı belleğini biriktirme, telefonda bağlam düşer
     tf.env().set("WEBGL_DELETE_TEXTURE_THRESHOLD", matchMedia("(pointer:coarse)").matches ? 96e6 : 256e6);
@@ -220,8 +220,14 @@ const AI = (() => {
   /* ---- Genel grafik: renklendirme ve nesne silme. Dosyaları ilk kullanımda iner. ---- */
   let R = null;
   const HALF = () => { const f = new Float32Array(65536); for (let h = 0; h < 65536; h++) { const e = h >> 10 & 31, k = h & 1023; f[h] = (h & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + k / 1024) : k / 16777216); } return f; };
+  let takildi = 0;
+  async function oku(f) { // bir dakika hiç veri gelmezse bırakır, yoksa bütün uygulama bekler. Takıldıysa hemen ardından yeniden beklenmez.
+    if (takildi && Date.now() - takildi < 15000) throw new Error(f); const d = new AbortController(); let t; const kur = () => { clearTimeout(t); t = setTimeout(() => { takildi = Date.now(); d.abort(); }, self.IndirmeSuresi || 60000); }; kur();
+    try { const q = await fetch(f, { signal: d.signal }); if (!q.ok) throw new Error(f); const r = q.body.getReader(), l = []; let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; kur(); l.push(value); n += value.length; } const o = new Uint8Array(n); n = 0; for (const p of l) { o.set(p, n); n += p.length; } return o; }
+    finally { clearTimeout(t); }
+  }
   async function readGraph(files) { // dosyaları indirir, listeyi ve ağırlıkları açar
-    const part = await Promise.all(files.map(async f => { const q = await fetch(f).catch(() => null); if (!q || !q.ok) throw new Error("Bu özelliğin dosyası indirilemedi. İnternete bağlanıp tekrar dene."); return new Uint8Array(await q.arrayBuffer()); }));
+    const part = await Promise.all(files.map(async f => { return oku(f).catch(() => { throw new Error("Bu özelliğin dosyası indirilemedi. İnternete bağlanıp tekrar dene."); }); }));
     const all = new Uint8Array(part.reduce((s, p) => s + p.length, 0)); let p = 0; for (const q of part) { all.set(q, p); p += q.length; }
     const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n, m.n16 == null ? undefined : 4 + n + m.n16 * 2)), f = new Float32Array(h.length), H = HALF(); for (let i = 0; i < h.length; i++) f[i] = H[h[i]]; return { m, f, all, z: 4 + n + h.length * 2 };
   }

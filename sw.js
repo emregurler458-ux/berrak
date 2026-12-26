@@ -1,6 +1,6 @@
 // Uygulama dosyaları cihazdan açılır, internet beklenmez. Yeni sürüm arka planda iner ve sonraki açılışta gelir.
-const CACHE = "berrak-14", HEAVY = "agir-1";
-const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-512.png","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","yazi.woff2","kesfet.js","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","arac-paylas.js","depo.js","arac-duzelt.js","hizli.js","LICENSES.txt"];
+const CACHE = "berrak-15", HEAVY = "agir-1";
+const FILES = ["./","index.html","uygulama.js","manifest.webmanifest","icon-180.png","icon-512.png","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","yazi.woff2","kesfet.js","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","arac-paylas.js","depo.js","arac-duzelt.js","hizli.js","LICENSES.txt"];
 // Yapay zeka dosyaları açılışı bekletmesin diye ayrı iner ve sürümler arasında silinmez
 const BIG = ["tf.min.js","model.js","model-yuz.js","model-arka.js","tf-backend-wasm.min.js","tfjs-backend-wasm-simd.wasm"];
 // Örnek fotoğraflar açılıştan sonra iner; internetsizken de gezilebilsin diye
@@ -17,13 +17,13 @@ self.addEventListener("activate", e => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 self.addEventListener("message", e => { if (e.data === "agir") e.waitUntil((async () => { const c = await caches.open(CACHE); for (const f of ORNEK) if (!await c.match(f)) await c.add(f).catch(() => {}); await big(true).catch(() => {}); })()); });
-const first = async (name, req) => { // önce cihazdaki kopya, yoksa ağ
+const first = async (name, req, e) => { // önce cihazdaki kopya, yoksa ağ
   const c = await caches.open(name), h = await c.match(req, { ignoreSearch: true }); if (h) return h;
-  const r = await fetch(req); if (r.ok && r.status === 200) await c.put(req, r.clone()).catch(() => {}); return r;
+  const r = await fetch(req); if (r.ok && r.status === 200) e.waitUntil(c.put(req, r.clone()).catch(() => {})); return r; // sayfa ilerlemeyi görsün diye kopyanın yazılması beklenmez
 };
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url); if (e.request.method !== "GET" || u.origin !== location.origin) return;
-  if (u.pathname.endsWith(".bin")) return e.respondWith(first("modeller-1", e.request));
+  if (u.pathname.endsWith(".bin")) return e.respondWith(first("modeller-1", e.request, e));
   if (local) return e.respondWith(fetch(e.request).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || Response.error())));
-  e.respondWith(first(BIG.includes(u.pathname.split("/").pop()) ? HEAVY : CACHE, e.request));
+  e.respondWith(first(BIG.includes(u.pathname.split("/").pop()) ? HEAVY : CACHE, e.request, e));
 });

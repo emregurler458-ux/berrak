@@ -110,7 +110,7 @@ const Depo = (() => {
     const tur = blob.type || "";
     const bilgi = {
       id: anahtar, name: String(name || blob.name || (video ? "video" : "fotograf")), video: !!video, w: +w || 0, h: +h || 0,
-      thumb: typeof thumb === "string" ? thumb : "", size: blob.size, type: tur, created: zaman, updated: zaman
+      thumb: typeof thumb === "string" ? thumb : "", size: blob.size, type: tur, created: zaman, updated: zaman, k2: 1
     };
     const yaz = veri => calistir("readwrite", (b, d, cikti, koru) => {
       const eski = b.get(anahtar);
@@ -139,7 +139,13 @@ const Depo = (() => {
 
   // En yeni kayıt başta; dosyaların kendisi okunmaz
   const list = async () => (await bilgiler()).sort((a, b) => b.updated - a.updated)
-    .map(({ id, name, video, w, h, thumb, size, updated }) => ({ id, name, video, w, h, thumb, size, time: updated }));
+    .map(({ id, name, video, w, h, thumb, size, updated, k2 }) => ({ id, name, video, w, h, thumb, size, time: updated, eskiKapak: video && !k2 }));
+
+  // Yalnızca küçük resmi değiştirir, dosyaya ve sıraya dokunmaz
+  const kapak = (id, thumb) => sirala(async () => { // arada yeniden kaydedildiyse yenisine dokunmaz
+    try { return await calistir("readwrite", (b, d, cikti, koru) => { const r = b.get(String(id)); r.onsuccess = koru(() => { if (r.result && !r.result.k2) { b.put({ ...r.result, thumb, k2: 1 }); cikti.deger = true; } }); }); }
+    catch (e) { throw cevir(e, "Kaydedilemedi. Bir daha dene."); }
+  });
 
   const file = async id => {
     let r;
@@ -160,7 +166,7 @@ const Depo = (() => {
 
   const usage = async () => { const l = await bilgiler(); return { count: l.length, bytes: l.reduce((t, x) => t + x.size, 0) }; };
 
-  return { save, list, file, remove, usage };
+  return { save, list, file, remove, usage, kapak };
 })();
 
 /* Yarım kalan iş: kaydedilmemiş fotoğraf ve ayarları, telefon uygulamayı kapatırsa kaybolmasın diye ayrı bir depoda durur.

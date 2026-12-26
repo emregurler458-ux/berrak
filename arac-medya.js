@@ -96,7 +96,7 @@ const AracMedya = (() => {
     return parts;
   }
 
-  async function pdf(pages, say = hush) {
+  async function pdf(pages, say = hush, enCok = 0) {
     if (!pages?.length) throw new Error("PDF için en az bir fotoğraf seç.");
     const imgs = [];
     for (let i = 0; i < pages.length; i++) {
@@ -115,6 +115,21 @@ const AracMedya = (() => {
       // Blob'a taşınan veri JS belleğinden çıkar, dosya sonradan silinse de PDF bozulmaz
       imgs.push({ w: j.w, h: j.h, n: j.n, size: buf.byteLength, data: new Blob([buf]) });
     }
+    // Başvuru sitelerinin sınırı: önce nitelik, sonra boy adım adım düşer; yazı okunmaz olacaksa durur
+    const boy = () => imgs.reduce((t, m) => t + m.size + 420, 900);
+    for (const [S, q] of [[2600, .8], [2200, .72], [1900, .66], [1600, .6], [1350, .55], [1100, .5]]) {
+      if (!enCok || boy() <= enCok) break;
+      const pay = (enCok - 900) / imgs.length - 420;
+      for (let i = 0; i < imgs.length; i++) {
+        if (imgs[i].size <= pay * .6) continue; // zaten küçük sayfaya dokunma
+        say(`PDF küçültülüyor: ${i + 1}/${imgs.length}`);
+        const bmp = await decode(pages[i], i); let c;
+        try { const k = Math.min(1, S / Math.max(bmp.width, bmp.height)); c = shrink(bmp, bmp.width, bmp.height, bmp.width * k, bmp.height * k); } finally { bmp.close(); }
+        let b; try { b = await toJpeg(c, q); } finally { free(c); }
+        if (b.size < imgs[i].size) { const j = readJpeg(new Uint8Array(await b.arrayBuffer())); if (j) imgs[i] = { w: j.w, h: j.h, n: j.n, size: b.size, data: b }; }
+      }
+    }
+    if (enCok && boy() > enCok) throw new Error(`${imgs.length} sayfa ${enCok / 1e6} MB'a okunur biçimde sığmıyor. Daha az sayfa ya da daha yüksek sınır seç.`);
     return new Blob(buildPdf(imgs), { type: "application/pdf" });
   }
 

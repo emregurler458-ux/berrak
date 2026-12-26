@@ -35,9 +35,9 @@ const Duzelt = (() => {
   // draw(set) küçük kopyayı uygulamanın kendi motoruyla çizer. Işık, tahminle değil gerçek sonuca bakılarak ayarlanır.
   async function choose(m, draw) {
     const said = [], mono = m.sat < .035, night = m.mid < .13 && m.p98 > .55;
-    const set = { sharp: .45, noise: 0, color: .35, br: 0, ct: 0, sa: 0, te: 0, vi: 0, lt: 0 };
+    const set = { sharp: .2 + .5 * m.blur,  noise: 0, color: .35, br: 0, ct: 0, sa: 0, te: 0, vi: 0, lt: 0 };
     set.noise = m.noise > .006 ? clamp((m.noise - .004) * 28, .1, .75) : .08; if (m.noise > .011) said.push("kumlanma azaltıldı");
-    if (m.blur > .35) { set.sharp = .45 + .4 * m.blur * (m.noise > .02 ? .4 : 1); said.push("netlik artırıldı"); } else if (m.noise > .02) set.sharp = .3;
+    if (m.blur > .35) { set.sharp = .2 + .6 * m.blur * (m.noise > .02 ? .5 : 1); said.push("netlik artırıldı"); }
     const range = m.p95 - m.p5; const dim = m.p98 < .62; if (range < .6) { set.color = clamp(.35 + (.6 - range) * 1.5, .35, .85); set.ct = dim ? .3 : clamp((.66 - range) * 1.5, 0, .55); }
     if (!mono) {
       // küçük sapma ortamın sıcaklığıdır, kalsın
