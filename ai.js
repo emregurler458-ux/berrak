@@ -2,13 +2,15 @@
 // Yapay zeka parçaları, hepsi cihazda çalışır, internete istek atmaz:
 //  upscale: Real-ESRGAN ile netleştirme, faces: YuNet ile yüz bulma, subject: U-2-Net ile kişi/nesne ayırma
 const AI = (() => {
+  const WORKER = typeof document === "undefined"; if (WORKER) self.window = self;
   let base = null, sr = null, gone = null, gen = 0; const nets = {};
-  const script = src => new Promise((ok, no) => {
+  const script = async src => WORKER ? importScripts(src) : new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = src; s.onload = ok;
     s.onerror = () => { s.remove(); no(new Error("Yapay zeka dosyası yüklenemedi. İnternete bağlanıp tekrar dene.")); }; document.head.append(s);
   });
   const start = () => base ||= (async () => {
     if (!window.tf) await script("tf.min.js");
+    if (WORKER) { await script("tf-backend-wasm.min.js"); if (!await tf.env().getAsync("WASM_HAS_SIMD_SUPPORT")) throw new Error("simd yok"); tf.wasm.setWasmPaths("./"); if (!await tf.setBackend("wasm")) throw new Error("wasm yok"); return tf.ready(); }
     if (!await tf.setBackend("webgl")) throw new Error("Yapay zeka bu cihazda çalışmıyor. Diğer araçları kullanabilirsin.");
     await tf.ready();
     // Kullanılmayan ekran kartı belleğini biriktirme, telefonda bağlam düşer
@@ -109,11 +111,32 @@ const AI = (() => {
   }
   const canvas = (src, w, h, W = w, H = h) => { const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, w, h); return c; };
 
+  const pixels = (src, w, h, W = w, H = h) => canvas(src, w, h, W, H).getContext("2d").getImageData(0, 0, W, H).data;
+  /* ---- Modeli burada (ekran kartı) ya da işçide (işlemci) çalıştırır: sayı dizisi girer, sayı dizileri çıkar ---- */
+  const NETS = { s: () => loadGraph(["kisi-s-1.bin"]), p: () => loadGraph(["kisi-p-1.bin", "kisi-p-2.bin"]), u: () => loadNet("model-arka.js", "BERRAK_ARKA"), f: () => loadNet("model-yuz.js", "BERRAK_YUZ") };
+  async function raw(name, data, shape) { await start(); const net = await NETS[name](), t = await exec(net, tf.tensor(data, shape)), d = await Promise.all(t.map(q => q.data())); t.forEach(q => q.dispose()); return d; }
+  // İşçi ekran kartı programı derlemez, ilk kullanım bu yüzden kısa sürer ve ekran donmaz. Açılamazsa null döner, iş ekran kartında yapılır.
+  let far = null, farDead = false;
+  const helper = async () => { try { return await open(); } catch (e) { farDead = true; console.warn(e); return null; } };
+  const open = () => farDead || !window.Worker || !window.WebAssembly ? null : far ||= (() => {
+    const w = new Worker("ai.js"), wait = new Map(); let n = 0, busy = 0, idle;
+    const close = e => { clearTimeout(idle); w.terminate(); far = null; if (e) farDead = true; for (const q of wait.values()) { clearTimeout(q.t); q.no(e || new Error("kapandi")); } wait.clear(); };
+    const call = (name, data, shape, ms) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no, t: setTimeout(() => close(new Error("isci suresi doldu")), ms) }); w.postMessage({ id, name, data, shape }, data ? [data.buffer] : []); });
+    w.onerror = e => { e.preventDefault?.(); close(new Error(e.message || "isci acilamadi")); };
+    w.onmessage = ({ data: m }) => { const q = wait.get(m.id); if (!q) return; clearTimeout(q.t); wait.delete(m.id); m.hata ? q.no(new Error(m.hata)) : q.ok(m.d); };
+    const run = async (name, data, shape) => { clearTimeout(idle); busy++; try { return await call(name, data, shape, 180000); } finally { if (!--busy) { clearTimeout(idle); idle = setTimeout(() => busy || close(), matchMedia("(pointer:coarse)").matches ? 45000 : 120000); } } }; // bir süre kullanılmazsa belleği geri ver
+    return call("", null, null, 45000).then(() => run, e => { close(e); console.warn(e); return null; });
+  })();
+  const both = fn => { const near = guard(a => fn(a, raw)); return async a => { const run = await helper(); if (run) try { return await fn(a, run); } catch (e) { console.warn(e); } return near(a); }; };
+  // Araç açılınca çağrılır: kişi modellerini arka planda hazırlar, sayfayı bekletmez
+  const ready = async () => { if (navigator.connection?.saveData) return; const run = await helper(); if (run) await run("hazirla").catch(() => {}); };
+  if (WORKER) { let q = Promise.resolve(); self.onmessage = ({ data: m }) => { q = q.then(async () => { try { await start(); let d = null; if (m.name === "hazirla") { await NETS.s(); await NETS.p(); } else if (m.name) d = await raw(m.name, m.data, m.shape); self.postMessage({ id: m.id, d }); } catch (e) { self.postMessage({ id: m.id, hata: String(e?.message || e) }); } }); }; }
+
   /* ---- Yüz bulma: 0..1 oranında kutular ---- */
-  async function detect(net, src, side) {
+  async function detect(run, src, side) {
     const k = side / Math.max(src.width, src.height), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
-    const W = side, H = side, c = canvas(src, w, h, W, H);
-    const x = tf.tidy(() => tf.reverse(tf.browser.fromPixels(c).toFloat(), 2).expandDims(0)), t = await exec(net, x), d = await Promise.all(t.map(q => q.data())); t.forEach(q => q.dispose());
+    const W = side, H = side, g = pixels(src, w, h, W, H), x = new Float32Array(W * H * 3); for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) x[i * 3 + c] = g[i * 4 + 2 - c];
+    const d = await run("f", x, [1, H, W, 3]);
     const sg = v => 1 / (1 + Math.exp(-v)), out = [];
     [8, 16, 32].forEach((s, i) => { const cols = W / s, n = cols * H / s, cls = d[i], obj = d[i + 3], bb = d[i + 6], kp = d[i + 9];
       for (let p = 0; p < n; p++) { const score = Math.sqrt(sg(cls[p]) * sg(obj[p])); if (score < .7) continue;
@@ -121,9 +144,9 @@ const AI = (() => {
         if (cx < w && cy < h) out.push({ x: (cx - bw / 2) / w, y: (cy - bh / 2) / h, w: bw / w, h: bh / h, score, pts: [0, 1, 2, 3, 4].map(k => [(kp[p * 10 + 2 * k] + p % cols) * s / w, (kp[p * 10 + 2 * k + 1] + (p / cols | 0)) * s / h]) }); } });
     return out;
   }
-  async function faces(src) {
-    const net = await loadNet("model-yuz.js", "BERRAK_YUZ"), big = Math.max(src.width, src.height), all = [];
-    for (const s of [320, 640, 1280]) if (s <= 640 || big > 700) all.push(...await detect(net, src, s)); // küçük boy büyük yüzleri, büyük boy uzaktakileri yakalar
+  async function faces(src, run) {
+    const big = Math.max(src.width, src.height), all = [];
+    for (const s of [320, 640, 1280]) if (s <= 640 || big > 700) all.push(...await detect(run, src, s)); // küçük boy büyük yüzleri, büyük boy uzaktakileri yakalar
     const keep = []; for (const f of all.sort((a, b) => b.score - a.score)) {
       if (keep.every(g => { const iw = Math.min(f.x + f.w, g.x + g.w) - Math.max(f.x, g.x), ih = Math.min(f.y + f.h, g.y + g.h) - Math.max(f.y, g.y), I = iw > 0 && ih > 0 ? iw * ih : 0; return I < .3 * Math.min(f.w * f.h, g.w * g.h); })) keep.push(f); }
     return keep;
@@ -139,32 +162,60 @@ const AI = (() => {
     return o;
   }
   // Arka plandan kalan kopuk ve silik lekeleri atar. İkinci kişi ya da büyük nesne kalır.
-  function islands(V, P, w, h, r) {
+  // sem: varsa kişi olasılığı. Kopuk parça ancak o da kişi diyorsa kalır.
+  function islands(V, P, w, h, r, sem) {
     const n = w * h, id = new Int32Array(n), st = new Int32Array(n), L = [null];
-    for (let s = 0; s < n; s++) { if (id[s] || V[s] <= .5) continue; let top = 0, area = 0, sum = 0; const k = L.length; st[top++] = s; id[s] = k;
-      while (top) { const i = st[--top], x = i % w; area++; sum += P[i]; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !id[j] && V[j] > .5) { id[j] = k; st[top++] = j; } }
-      L.push({ area, sure: sum / area }); }
-    if (L.length < 2) return; const big = Math.max(...L.slice(1).map(q => q.area * q.sure)), ok = L.map(q => q && (q.area * q.sure >= big * .3 || (q.area * q.sure >= big * .04 && q.sure > .85)));
+    for (let s = 0; s < n; s++) { if (id[s] || V[s] <= .5) continue; let top = 0, area = 0, sum = 0, q = 0; const k = L.length; st[top++] = s; id[s] = k;
+      while (top) { const i = st[--top], x = i % w; area++; sum += P[i]; if (sem) q += sem[i]; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !id[j] && V[j] > .5) { id[j] = k; st[top++] = j; } }
+      L.push({ area, sure: sum / area, sem: q / area }); }
+    if (L.length < 2) return; const size = q => q.area * (sem ? q.sem : q.sure), big = Math.max(...L.slice(1).map(size)), ok = L.map(q => q && (size(q) === big || (sem ? size(q) >= big * .05 && q.sem > .55 : size(q) >= big * .3 || (size(q) >= big * .04 && q.sure > .85))));
     const K = new Float32Array(n); for (let i = 0; i < n; i++) K[i] = ok[id[i]] ? 1 : 0;
-    const near = box(K, w, h, r * 2); for (let i = 0; i < n; i++) V[i] *= K[i] ? 1 : id[i] ? 0 : Math.min(1, near[i] * 8);
+    const near = box(K, w, h, sem ? r : r * 2); for (let i = 0; i < n; i++) V[i] *= K[i] ? 1 : id[i] ? 0 : Math.min(1, near[i] * 8);
   }
-  async function subject(src) {
-    const net = await loadNet("model-arka.js", "BERRAK_ARKA"), N = 320, small = canvas(src, N, N);
-    const x = tf.tidy(() => { const p = tf.browser.fromPixels(small).toFloat(); return p.div(tf.maximum(p.max(), 1e-6)).sub([.485, .456, .406]).div([.229, .224, .225]).expandDims(0); });
-    const [t] = await exec(net, x), d = await t.data(); t.dispose();
+  const fit = (src, max) => { const k = Math.min(1, max / Math.max(src.width, src.height)); return [Math.max(1, Math.round(src.width * k)), Math.max(1, Math.round(src.height * k))]; };
+  const spread = (d, w, h, W, H) => { // küçük olasılık haritasını W x H boyuna yumuşak büyütür
+    const o = new Float32Array(W * H), xs = Array.from({ length: W }, (_, x) => { const u = Math.min(w - 1, Math.max(0, (x + .5) * w / W - .5)), a = Math.min(u | 0, Math.max(0, w - 2)); return [a, u - a]; });
+    for (let y = 0; y < H; y++) { const v = Math.min(h - 1, Math.max(0, (y + .5) * h / H - .5)), b = Math.min(v | 0, Math.max(0, h - 2)), f = v - b, p = b * w, q = Math.min(h - 1, b + 1) * w; for (let x = 0; x < W; x++) { const [a, e] = xs[x], c = Math.min(w - 1, a + 1); o[y * W + x] = (d[p + a] * (1 - e) + d[p + c] * e) * (1 - f) + (d[q + a] * (1 - e) + d[q + c] * e) * f; } }
+    return o;
+  };
+  const ramp = (v, a, b) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const matte = (src, V, w, h) => { const q = canvas(src, w, h), x = q.getContext("2d"), id = x.getImageData(0, 0, w, h); for (let i = 0; i < V.length; i++) id.data[i * 4 + 3] = V[i] * 255 + .5; x.putImageData(id, 0, 0); return q; };
+  // Kaba kişi olasılığı: 256 x 256, saç, ten ve giysi birlikte. Hızlıdır, kişi olup olmadığını da söyler.
+  async function people(src, run) {
+    const N = 256, g = pixels(src, N, N), x = new Float32Array(N * N * 3); for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) x[i * 3 + c] = g[i * 4 + c] / 255; const [d] = await run("s", x, [1, N, N, 3]);
+    const S = new Float32Array(N * N), A = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < S.length; i++) { let m = -1e9, s = 0, k = 0; for (let c = 0; c < 6; c++) if (d[i * 6 + c] > m) m = d[i * 6 + (k = c)]; A[k]++; for (let c = 0; c < 6; c++) s += Math.exp(d[i * 6 + c] - m); S[i] = 1 - Math.exp(d[i * 6] - m) / s; }
+    // 1 saç, 2 ten, 3 yüz, 4 giysi. Ayakkabı ya da çanta da giysi sayılır, bu yüzden saç veya yüz teni de aranır.
+    return { S, human: A[4] > S.length * .05 && A[1] + A[3] > S.length * .025 };
+  }
+  // İnce kişi maskesi. İşlemcide oran korunur (kenarlar 64'ün katı, alan yaklaşık 512 x 640).
+  // Ekran kartında her fotoğraf aynı kareye sığdırılır, yoksa her yeni oranda programlar baştan derlenir.
+  async function person(src, S, run) {
+    const N = run === raw ? 576 : 0, k = N ? N / Math.max(src.width, src.height) : Math.sqrt(330000 / (src.width * src.height)), f = v => N ? Math.max(1, Math.round(v * k)) : Math.min(1024, Math.max(256, Math.round(v * k / 64) * 64)), W = f(src.width), H = f(src.height), FW = N || W, FH = N || H, m0 = FW * FH;
+    const g = pixels(src, W, H, FW, FH), x = new Float32Array(m0 * 3); for (let i = 0; i < m0; i++) for (let c = 0; c < 3; c++) x[m0 * c + i] = g[i * 4 + 3] ? g[i * 4 + c] / 127.5 - 1 : 0;
+    let [d] = await run("p", x, [1, 3, FH, FW]); if (N) { const q = new Float32Array(W * H); for (let y = 0; y < H; y++) q.set(d.subarray(y * N, y * N + W), y * W); d = q; }
+    const [w, h] = fit(src, 768), n = w * h, P = spread(d, W, H, w, h), V = new Float32Array(n), r = Math.max(2, Math.round(Math.max(w, h) / 110)), sem = S && spread(S, 256, 256, w, h);
+    if (sem) { let a = 0, b = 0; for (let i = 0; i < n; i++) if (P[i] > .8) { a++; b += sem[i]; } const trust = a > n * .002 && b / a > .6; // iki model anlaşmıyorsa yalnızca ince olana güven
+      if (trust) { const core = box(sem, w, h, r * 2); for (let i = 0; i < n; i++) P[i] = Math.max(P[i], ramp(core[i], .86, .97)) * ramp(core[i], .02, .1); islands(P, P, w, h, r, core); }
+      else islands(P, P, w, h, r); } else islands(P, P, w, h, r);
+    let m = 0; for (let i = 0; i < n; i++) { V[i] = ramp(P[i], .04, .96); if (V[i] > .5) m++; } return m > n * .002 ? matte(src, V, w, h) : null;
+  }
+  async function subject(src, run) {
+    // Önce kişi var mı bakılır. Kişi yoksa ya da dosyalar inmediyse genel model çalışır.
+    try { const { S, human } = await people(src, run); let a = 0; for (const v of S) if (v > .7) a++; const sure = a > S.length * .015, on = human || (await faces(src, run)).length > 0; if (on) { const m = await person(src, sure ? S : null, run); if (m) return m; } }
+    catch (e) { if (run === raw && (e.message === "kayip" || tf.backend().gpgpu.gl.isContextLost())) throw e; console.warn(e); }
+    return thing(src, run);
+  }
+  async function thing(src, run) {
+    const N = 320, s = pixels(src, N, N), x = new Float32Array(N * N * 3), M = [.485, .456, .406], D = [.229, .224, .225]; let top = 1e-6; for (let i = 0; i < s.length; i++) if (i % 4 < 3) top = Math.max(top, s[i]);
+    for (let i = 0; i < N * N; i++) for (let c = 0; c < 3; c++) x[i * 3 + c] = (s[i * 4 + c] / top - M[c]) / D[c]; const [d] = await run("u", x, [1, N, N, 3]);
     let lo = 1, hi = 0; for (const v of d) { lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi < .35) return null;
-    const m = canvas(small, N, N), mx = m.getContext("2d"), id = mx.createImageData(N, N);
-    for (let i = 0; i < d.length; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = (d[i] - lo) / (hi - lo) * 255; id.data[i * 4 + 3] = 255; } mx.putImageData(id, 0, 0);
     // Kenarları fotoğrafın kendi çizgilerine oturt (yönlendirmeli süzgeç)
-    const k = Math.min(1, 768 / Math.max(src.width, src.height)), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k)), n = w * h;
-    const g = canvas(src, w, h).getContext("2d").getImageData(0, 0, w, h).data, q = canvas(m, w, h), pd = q.getContext("2d").getImageData(0, 0, w, h), P = new Float32Array(n), I = new Float32Array(n), II = new Float32Array(n), IP = new Float32Array(n);
-    for (let i = 0; i < n; i++) { I[i] = (g[i * 4] * .299 + g[i * 4 + 1] * .587 + g[i * 4 + 2] * .114) / 255; P[i] = pd.data[i * 4] / 255; II[i] = I[i] * I[i]; IP[i] = I[i] * P[i]; }
+    const [w, h] = fit(src, 768), n = w * h, g = canvas(src, w, h).getContext("2d").getImageData(0, 0, w, h).data, P = spread(d, N, N, w, h), I = new Float32Array(n), II = new Float32Array(n), IP = new Float32Array(n);
+    for (let i = 0; i < n; i++) { I[i] = (g[i * 4] * .299 + g[i * 4 + 1] * .587 + g[i * 4 + 2] * .114) / 255; P[i] = (P[i] - lo) / (hi - lo); II[i] = I[i] * I[i]; IP[i] = I[i] * P[i]; }
     const r = Math.max(2, Math.round(Math.max(w, h) / 110)), mi = box(I, w, h, r), mp = box(P, w, h, r), ii = box(II, w, h, r), ip = box(IP, w, h, r), A = new Float32Array(n), B = new Float32Array(n);
     for (let i = 0; i < n; i++) { A[i] = (ip[i] - mi[i] * mp[i]) / (ii[i] - mi[i] * mi[i] + 6e-4); B[i] = mp[i] - A[i] * mi[i]; }
-    const a = box(A, w, h, r), b = box(B, w, h, r);
-    const V = new Float32Array(n); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, (a[i] * I[i] + b[i] - .15) / .7)); V[i] = v * v * (3 - 2 * v); }
-    islands(V, P, w, h, r); for (let i = 0; i < n; i++) pd.data[i * 4 + 3] = V[i] * 255;
-    q.getContext("2d").putImageData(pd, 0, 0); return q;
+    const a = box(A, w, h, r), b = box(B, w, h, r), V = new Float32Array(n); for (let i = 0; i < n; i++) V[i] = ramp(a[i] * I[i] + b[i], .15, .85);
+    islands(V, P, w, h, r); return matte(src, V, w, h);
   }
   /* ---- Genel grafik: renklendirme ve nesne silme. Dosyaları ilk kullanımda iner. ---- */
   let R = null;
@@ -172,21 +223,28 @@ const AI = (() => {
   async function readGraph(files) { // dosyaları indirir, listeyi ve ağırlıkları açar
     const part = await Promise.all(files.map(async f => { const q = await fetch(f).catch(() => null); if (!q || !q.ok) throw new Error("Bu özelliğin dosyası indirilemedi. İnternete bağlanıp tekrar dene."); return new Uint8Array(await q.arrayBuffer()); }));
     const all = new Uint8Array(part.reduce((s, p) => s + p.length, 0)); let p = 0; for (const q of part) { all.set(q, p); p += q.length; }
-    const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n)), f = new Float32Array(h.length), H = HALF(); for (let i = 0; i < h.length; i++) f[i] = H[h[i]]; return { m, f };
+    const n = new DataView(all.buffer).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + n))), h = new Uint16Array(all.buffer.slice(4 + n, m.n16 == null ? undefined : 4 + n + m.n16 * 2)), f = new Float32Array(h.length), H = HALF(); for (let i = 0; i < h.length; i++) f[i] = H[h[i]]; return { m, f, all, z: 4 + n + h.length * 2 };
   }
   const loadGraph = files => nets[files[0]] ||= (async () => {
-    await start(); if (!window.GRAF) await script("graf.js"); R ||= GRAF(tf); const { m, f } = await readGraph(files), big = new Set(m.w), C = {};
-    let p = 0; for (const i of m.w) { const s = m.c[i][0], k = s.reduce((a, b) => a * b, 1); C[i] = { t: tf.tensor(f.subarray(p, p + k), s), f: false }; p += k; } if (p !== f.length) throw new Error("Model dosyası bozuk.");
+    await start(); if (!window.GRAF) await script("graf.js"); R ||= GRAF(tf); const { m, f, all, z: z0 } = await readGraph(files), big = new Set(m.w.map(i => i.length ? i[0] : i)), C = {};
+    const conv = new Map(); for (const [op, X, , A] of m.g) if (op === "Conv") conv.set(X[1], (A.group || 1) > 1);
+    const put = (i, a) => { const s = m.c[i][0]; if (!conv.has(i)) { C[i] = { t: tf.tensor(a, s), f: false }; return; }
+      const deep = conv.get(i), [O, I, H, W] = s, S = H * W, b = new Float32Array(a.length); let q = 0; for (let o = 0; o < O; o++) for (let c = 0; c < I; c++) for (let y = 0, at = deep ? o * I + c : c * O + o; y < S; y++, at += O * I) b[at] = a[q++]; // [çıkış, giriş, y, x] -> [y, x, giriş, çıkış]
+      C[i] = { s: [...s], k: tf.tensor(b, deep ? [H, W, O, I] : [H, W, I, O]), f: false }; };
+    let p = 0, z = z0; for (const e of m.w) { const [i, O] = e.length ? e : [e, 0], k = m.c[i][0].reduce((a, b) => a * b, 1); if (!O) { put(i, f.subarray(p, p + k)); p += k; continue; }
+      const q = new Int8Array(all.buffer, z, k), a = new Float32Array(k), t = k / O; for (let j = 0; j < k; j++) a[j] = q[j] * f[p + (j / t | 0)]; put(i, a); p += O; z += k; } // 8 bit ağırlık, çıkış kanalı başına bir ölçek
+    if (p !== f.length || (m.n16 != null && z !== all.length)) throw new Error("Model dosyası bozuk.");
     for (const i in m.c) if (!big.has(+i)) { const [s, d, int] = m.c[i]; C[i] = { t: tf.tensor(d, s, int ? "int32" : "float32"), d, f: false }; }
     for (const [op, X, , A] of m.g) if (op === "Conv") { const w = C[X[1]]; if (!w.k) { w.s = [...w.t.shape]; w.k = tf.tidy(() => tf.transpose(w.t, (A.group || 1) > 1 ? [2, 3, 0, 1] : [2, 3, 1, 0])); w.t.dispose(); } }
-    return { g: m.g, o: m.o, C, graph: true };
+    return { g: m.g, o: m.o, v: m.v || {}, C, graph: true };
   })().catch(e => { nets[files[0]] = null; throw e; });
   async function walkGraph(net, x) {
     const V = { 0: { t: x, f: false } }, left = {}; for (const [, X] of net.g) for (const i of X) left[i] = (left[i] || 0) + 1;
+    const C = { ...net.C }; for (const i in net.v) { const d = [...C[i].d]; for (const [j, k, n, c] of net.v[i]) d[j] = Math.floor(x.shape[2 + k] / n + c); C[i] = { ...C[i], d }; } // resmin boyuna bağlı sayılar
     let t0 = performance.now(); const g0 = gen;
     for (const [op, X, o, A] of net.g) {
       if (performance.now() - t0 > 30) { await rest(); stale(g0); t0 = performance.now(); }
-      let q; const y = tf.tidy(() => { q = R.run(op, X.map(i => i < 0 ? undefined : V[i] || net.C[i]), A); return q.t; }); V[o] = { t: y, f: q.f };
+      let q; const y = tf.tidy(() => { q = R.run(op, X.map(i => i < 0 ? undefined : V[i] || C[i]), A); return q.t; }); V[o] = { t: y, f: q.f };
       for (const i of X) if (i >= 0 && V[i] && !--left[i] && i !== net.o) { V[i].t.dispose(); delete V[i]; }
     }
     const v = V[net.o], y = tf.tidy(() => R.plain(v).clone()); v.t.dispose(); return [y];
@@ -246,5 +304,5 @@ const AI = (() => {
     }
   };
   const slow = guard(upscale), slowErase = guard(erase);
-  return { upscale: upscaleAny, faces: guard(faces), subject: guard(subject), colorize: guard(colorize), erase: eraseAny, readyErase: () => fastErase().catch(() => {}), _slowErase: slowErase, box };
+  return { upscale: upscaleAny, faces: both(faces), subject: both(subject), ready, colorize: guard(colorize), erase: eraseAny, readyErase: () => fastErase().catch(() => {}), _slowErase: slowErase, box };
 })();

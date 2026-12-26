@@ -76,6 +76,18 @@ const AracFoto2 = (() => {
   }
 
   /* ---- Çıkartma ---- */
+  // Makasla kesilmiş gibi düzgün kenar: tüy tırtığı yumuşar, fotoğrafın kenarında yarım kalmış ince şeritler atılır
+  function trim(d, w, h, k, side) {
+    const n = w * h, a = new Float32Array(n), r = Math.max(1, Math.round(3 * k)), R = Math.max(2, Math.round(9 * k)); for (let i = 0; i < n; i++) a[i] = soft(d[i * 4 + 3], 70, 190);
+    const edge = l => l.some(i => { const x = i % w, y = i / w | 0; return (side[0] && y < 2) || (side[1] && x > w - 3) || (side[2] && y > h - 3) || (side[3] && x < 2); });
+    // Dışarısı en yakın kenarın devamı sayılır; yoksa kadrajda kesilen gövdenin altı yuvarlanır
+    const blur = (s, r) => { const W = w + 2 * r, H = h + 2 * r, q = new Float32Array(W * H), o = new Float32Array(n); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[y * W + x] = s[clamp(y - r, 0, h - 1) * w + clamp(x - r, 0, w - 1)]; const b = AI.box(q, W, H, r); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[y * w + x] = b[(y + r) * W + x + r]; return o; };
+    const core = blur(a, R).map(v => v > .97 ? 1 : 0), wide = blur(core, R + 1), thin = new Uint8Array(n); for (let i = 0; i < n; i++) thin[i] = a[i] > .3 && wide[i] < .004 ? 1 : 0;
+    parts(thin, w, h, l => { if (l.length < R * R || !edge(l)) return; for (const i of l) a[i] = 0; });
+    const on = new Uint8Array(n), all = []; for (let i = 0; i < n; i++) on[i] = a[i] > .05 ? 1 : 0; parts(on, w, h, l => all.push(l)); const big = Math.max(0, ...all.map(l => l.length)); // kenarda kopuk kalan küçük parça da gider
+    for (const l of all) if (l.length < big * .03 && edge(l)) for (const i of l) a[i] = 0;
+    const s = blur(blur(a, r), Math.max(1, r - 1)); for (let i = 0; i < n; i++) s[i] = Math.max(soft(s[i], .46, .66), thin[i] ? a[i] : 0); return s;
+  }
   function sticker(cut, px = 512, line = .028) {
     px = Math.max(16, Math.round(px)); const W = cut.width, H = cut.height, s = peek(cut, 0, 0, W, H, 256); let x0 = s.W, y0 = s.H, x1 = -1, y1 = -1;
     for (let y = 0, o = 3; y < s.H; y++) for (let x = 0; x < s.W; x++, o += 4) if (s.D[o] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -84,8 +96,9 @@ const AracFoto2 = (() => {
     const r = clamp(line, 0, .15) * px, room = px - 2 * (r + px * .031), k = room / Math.max(w, h), body = scaled(cut, l, t, w, h, w * k, h * k), bw = body.width, bh = body.height;
     // Siluet: belli belirsiz saydam kirler üst üste binip beyaz sis yapmasın diye saydamlık netleştirilir
     const [sil, sx] = make(bw, bh, true); sx.drawImage(body, 0, 0); const id = sx.getImageData(0, 0, bw, bh), d = id.data; x0 = bw; y0 = bh; x1 = y1 = -1;
-    for (let y = 0, o = 0; y < bh; y++) for (let x = 0; x < bw; x++, o += 4) { const a = soft(d[o + 3], 70, 190) * 255; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = a; if (a > 127) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-    if (x1 < 0) { free(body); free(sil); return null; } sx.putImageData(id, 0, 0);
+    const keep = trim(d, bw, bh, px / 512, [t <= 1, l + w >= W - 1, t + h >= H - 1, l <= 1]);
+    for (let y = 0, o = 0; y < bh; y++) for (let x = 0; x < bw; x++, o += 4) { const a = keep[o >> 2] * 255; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = a; if (a > 127) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (x1 < 0) { free(body); free(sil); return null; } sx.putImageData(id, 0, 0); paint(body, x => { x.globalCompositeOperation = "destination-in"; x.drawImage(sil, 0, 0); });
     const X = Math.round((px - (x1 + 1 - x0)) / 2 - x0), Y = Math.round((px - (y1 + 1 - y0)) / 2 - y0);
     // Dış çizgi iki kat boyda damgalanır, küçülünce kenarı pürüzsüz olur
     const [ring, rx] = make(px * 2, px * 2), dot = (R, n) => { for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; rx.drawImage(sil, (X + Math.cos(a) * R) * 2, (Y + Math.sin(a) * R) * 2, bw * 2, bh * 2); } };
@@ -205,19 +218,20 @@ const AracFoto2 = (() => {
       for (let i = 0; i < n + r; i++) { if (i < n) { const v = a[s + i * st]; while (e > f && a[s + q[e - 1] * st] >= v) e--; q[e++] = i; } const j = i - r; if (j < 0) continue; while (q[f] < j - r) f++; o[s + j * st] = a[s + q[f] * st]; } } return o; };
     return pass(pass(a, w, h, 1, w), h, w, w, 1);
   }
+  const yok = c => { c.ayni = "Bu fotoğrafta belirgin sis bulunamadı."; return c; };
   function dehaze(c, s) {
     s = clamp(+s || 0, 0, 1); if (!s) return c;
     const { W: w, H: h, D } = peek(c, 0, 0, c.width, c.height, 256), n = w * h, r = Math.max(2, Math.round(Math.max(w, h) / 60)); let dk = new Float32Array(n);
     for (let i = 0; i < n; i++) dk[i] = Math.min(D[i * 4], D[i * 4 + 1], D[i * 4 + 2]); dk = least(dk, w, h, r);
     // Sisin rengi: karanlık kanalın en parlak yeri. Aşırı renkliyse sis değildir, renk kaymasın diye sınırlanır.
     const cut = Float32Array.from(dk).sort()[Math.floor(n * .995)], A = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i++) if (dk[i] >= cut) { for (let j = 0; j < 3; j++) A[j] += D[i * 4 + j]; k++; }
-    const am = (A[0] + A[1] + A[2]) / k / 3; if (am < 60) return c; for (let j = 0; j < 3; j++) A[j] = clamp(A[j] / k, am * .9, am * 1.1) / 255; const Am = Math.max(...A);
+    const am = (A[0] + A[1] + A[2]) / k / 3; if (am < 60) return yok(c); for (let j = 0; j < 3; j++) A[j] = clamp(A[j] / k, am * .9, am * 1.1) / 255; const Am = Math.max(...A);
     const near = new Float32Array(n), I = new Float32Array(n), T = new Float32Array(n);
     for (let i = 0; i < n; i++) { const a = D[i * 4], b = D[i * 4 + 1], e = D[i * 4 + 2]; near[i] = Math.min(a / A[0], b / A[1], e / A[2]) / 255; I[i] = luma(a, b, e) / 255; T[i] = 1 - near[i] * 255 / (Math.max(a / A[0], b / A[1], e / A[2]) + 1); }
     let vn = 0; const all = new Float32Array(n), patch = least(near, w, h, r), sat = AI.box(T, w, h, r); for (let i = 0; i < n; i++) { const blue = D[i * 4 + 2] / A[2] > D[i * 4] / A[0] + 12; const sky = blue ? soft(sat[i], .1, .3) : 0; patch[i] = Math.min(1, patch[i]) * (1 - sky); if (patch[i] < .85 && sky < .5) all[vn++] = patch[i]; } // mavi gök sis sayılmaz
-    if (vn < n * .05) return c; const veil = all.subarray(0, vn).sort(), at = p => veil[Math.floor(vn * p)], black = soft(Float32Array.from(near).sort()[Math.floor(n * .01)], .04, .12), g = Math.max(soft(at(.1), .06, .22) * black, .75 * soft(at(.5), .24, .52) * (.3 + .7 * black)) * s; // gerçek siyah varsa resim sisli değil, yalnızca açık renklidir
-    if (g < .02) return c; // net fotoğraf olduğu gibi kalır
-    const base = Math.max(0, at(.02)); for (let i = 0; i < n; i++) patch[i] = Math.min(patch[i], base * .75 + patch[i] * .55); // açık tenli yakın yüz sis sanılmasın
+    if (vn < n * .05) return yok(c); const veil = all.subarray(0, vn).sort(), at = p => veil[Math.floor(vn * p)], dip = soft(Float32Array.from(near).sort()[Math.floor(n * .01)], .04, .12), guven = clamp((s - .5) * 2, 0, 1), black = dip + (1 - dip) * guven * .9, g = Math.max(guven * soft(at(.85), .25, .5), soft(at(.1), .06, .22) * black, .75 * soft(at(.5), .24, .52) * (.3 + .7 * black)) * s; // gerçek siyah varsa resim sisli değil, açık renkli olabilir; Orta ve Güçlü seçilince kullanıcıya güvenilir (önü koyu, uzağı sisli manzara)
+    if (g < .02) return yok(c); // net fotoğraf olduğu gibi kalır
+    const base = Math.max(0, at(.02)); for (let i = 0; i < n; i++) patch[i] = Math.min(patch[i], base * .75 + patch[i] * (.55 + .35 * guven)); // açık tenli yakın yüz sis sanılmasın
     // Perde miktarı, resmin kendi kenarlarına oturtulur (yönlendirmeli süzgeç)
     const R = r * 4, mul = (a, b) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = a[i] * b[i]; return AI.box(o, w, h, R); }, mI = AI.box(I, w, h, R), mP = AI.box(patch, w, h, R), vI = mul(I, I), cv = mul(I, patch);
     for (let i = 0; i < n; i++) { cv[i] = (cv[i] - mI[i] * mP[i]) / (vI[i] - mI[i] * mI[i] + 1e-3); mP[i] -= cv[i] * mI[i]; } const a = AI.box(cv, w, h, R), b = AI.box(mP, w, h, R), floor = least(near, w, h, 1);

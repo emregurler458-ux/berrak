@@ -162,3 +162,23 @@ const Depo = (() => {
 
   return { save, list, file, remove, usage };
 })();
+
+/* Yarım kalan iş: kaydedilmemiş fotoğraf ve ayarları, telefon uygulamayı kapatırsa kaybolmasın diye ayrı bir depoda durur.
+   Kaydedilince ya da kapatılınca silinir. Hiçbir hata kişiye gösterilmez, asıl kayıtlara dokunmaz. */
+const Yarim = (() => {
+  "use strict";
+  let bag = null;
+  const ac = () => bag ||= new Promise((ok, no) => {
+    const r = indexedDB.open("last-touch-yarim", 1), s = setTimeout(() => no(new Error("yarım deposu açılmadı")), 8000);
+    r.onupgradeneeded = () => { r.result.createObjectStore("bilgi", { keyPath: "id" }); r.result.createObjectStore("dosya"); };
+    r.onerror = () => { clearTimeout(s); no(r.error); };
+    r.onsuccess = () => { clearTimeout(s); const d = r.result; d.onclose = () => bag = null; d.onversionchange = () => { d.close(); bag = null; }; ok(d); };
+  }).catch(e => { bag = null; throw e; });
+  const islem = async (kip, is) => { const db = await ac(); return new Promise((ok, no) => { const t = db.transaction(["bilgi", "dosya"], kip), c = {}; t.oncomplete = () => ok(c.r?.result); t.onabort = () => no(t.error); try { c.r = is(t.objectStore("bilgi"), t.objectStore("dosya")); } catch (e) { bag = null; no(e); } }); };
+  // dosyalar: { ana, zemin }; yalnızca değişince verilir. Eski iPhone Blob saklayamazsa ham bayt yazılır
+  const yaz = async (bilgi, dosyalar) => {
+    const koy = d => islem("readwrite", (b, f) => { b.put(bilgi); if (d) f.put(d, bilgi.id); });
+    try { await koy(dosyalar); } catch (e) { if (!dosyalar || e?.name === "QuotaExceededError") throw e; await koy({ ana: await dosyalar.ana.arrayBuffer(), zemin: dosyalar.zemin && await dosyalar.zemin.arrayBuffer() }); }
+  };
+  return { yaz, liste: () => islem("readonly", b => b.getAll()), dosya: id => islem("readonly", (b, f) => f.get(id)), sil: id => islem("readwrite", (b, f) => { b.delete(id); f.delete(id); }) };
+})();

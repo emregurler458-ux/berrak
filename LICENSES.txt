@@ -1,4 +1,4 @@
-Son Dokunuş'ta kullanılan açık kaynak parçalar
+Last Touch uygulamasında kullanılan açık kaynak parçalar
 
 1) model.js
    Real-ESRGAN, realesr-general-x4v3 model ağırlıkları (16 bit sayıya çevrildi, katman sırası değiştirildi)
@@ -123,12 +123,37 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-8) Fotoğraflar (kart-*.jpg, giris-*.jpg)
-   Wikimedia Commons, CC0 1.0 (kamu malı). Kırpıldı ve uygulamanın araçlarıyla işlendi.
-   Michael Dam, Autumn Goodman, Allef Vinicius, William Stitt, Matthew Henry, Nadia Jamnik,
-   Annie Spratt, Ray Hennessy, Clem Onojeghuo, Braxton Stuntz
-   https://creativecommons.org/publicdomain/zero/1.0/
+8) Örnek fotoğraflar (o-*.jpg)
+   Wikimedia Commons. Kırpıldı; "sonrası" resimleri uygulamanın kendi araçlarıyla üretildi.
+   Kamu malı:
+   renkli: Frank R. Snyder, "Foster family members on porch 1902", Miami University Libraries
+   galata: Frank and Frances Carpenter Collection, "Hamals on the Galata Bridge", Library of Congress 2011649907
+   duzelt: Marion Post Wolcott, "Mountaineers and farmers trading mules and horses", Library of Congress
+   gizle: Flip Schulke, "Park benches of the South Beach area", NARA 548647
+   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+   sil: Joshua Ness, "Lone man on a wet beach"          isik: Yoosun Won, "Evening falls on a mountain town"
+   arka: Oriol Casas oricasas, "Woman with bindi smiles"
+   urun: Jorge Garcia, "Teapot and mug on table"        cizim: John Towner, "Bicycle with French buildings"
+   vesika: "Man in t-shirt posing" (Unsplash)           pus: Enya Hodgson, "Hazy granite mountains"
+   belge: Mike Peel (www.mikepeel.net), "William Herschel Museum - letter"
+   bulanik: Jacob Ufkes, "Man crossing the street"      sicak: Aidan Meyer, "Athens, Greece"
+   net: Yanko Peyankov, "Cat napping by the window"     sipsak: Ali Inay, "Brunching with Friends"
+   cikart: Samantha Scholl, "Happy dog at Anjuna Beach" maket: Lauren Livingston, "Foggy Cityscape"
+   ikirenk: Alisa Anton, "Flower market buckets"        profil: "Man standing on street" (Unsplash)
+   slayt: cizim, ikirenk, sicak ve sipsak fotoğraflarından uygulamanın kendi aracıyla yapıldı
 
 9) Yellowtail yazı tipi (imza.woff2)
    Astigmatic, Apache License 2.0. Yalnızca kullanılan harfleri içerir (Google Fonts alt kümesi).
    https://www.apache.org/licenses/LICENSE-2.0
+
+10) Yazı tipi (yazi.woff2)
+   Figtree, The Figtree Project Authors, https://github.com/erikdkennedy/figtree
+   SIL Open Font License 1.1, https://openfontlicense.org
+
+11) Kişi ayırma modelleri (kisi-p-*.bin, kisi-s-1.bin)
+   kisi-p-*.bin: PP-MattingV2, PaddlePaddle Authors, https://github.com/PaddlePaddle/PaddleSeg
+   kisi-s-1.bin: MediaPipe Selfie Multiclass, Google LLC, https://ai.google.dev/edge/mediapipe
+   Apache License 2.0. 8 bit sayıya çevrildi. https://www.apache.org/licenses/LICENSE-2.0
+
+12) tf-backend-wasm.min.js, tfjs-backend-wasm-simd.wasm
+   @tensorflow/tfjs-backend-wasm 4.22.0, Google LLC, Apache License 2.0, https://github.com/tensorflow/tfjs
