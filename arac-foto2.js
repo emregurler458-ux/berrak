@@ -83,7 +83,10 @@ const AracFoto2 = (() => {
     // Dışarısı en yakın kenarın devamı sayılır; yoksa kadrajda kesilen gövdenin altı yuvarlanır
     const blur = (s, r) => { const W = w + 2 * r, H = h + 2 * r, q = new Float32Array(W * H), o = new Float32Array(n); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[y * W + x] = s[clamp(y - r, 0, h - 1) * w + clamp(x - r, 0, w - 1)]; const b = AI.box(q, W, H, r); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[y * w + x] = b[(y + r) * W + x + r]; return o; };
     const core = blur(a, R).map(v => v > .97 ? 1 : 0), wide = blur(core, R + 1), thin = new Uint8Array(n); for (let i = 0; i < n; i++) thin[i] = a[i] > .3 && wide[i] < .004 ? 1 : 0;
-    parts(thin, w, h, l => { if (l.length < R * R || !edge(l)) return; for (const i of l) a[i] = 0; });
+    // Gövde de aynı kenardan çıkıyorsa ince parça artıktır; gövde kenara değmiyorsa o ince parça çiçeğin sapı, masanın ya da kişinin bacağıdır
+    const yan = i => { const x = i % w, y = i / w | 0; return [side[0] && y < 2, side[1] && x > w - 3, side[2] && y > h - 3, side[3] && x < 2]; }, govde = [0, 0, 0, 0]; for (let i = 0; i < n; i++) if (a[i] > .3 && !thin[i]) yan(i).forEach((v, j) => { if (v) govde[j]++; });
+    const artik = l => { const c = [0, 0, 0, 0]; for (const i of l) yan(i).forEach((v, j) => { if (v) c[j]++; }); return c.some((v, j) => v && govde[j] > R); };
+    parts(thin, w, h, l => { if (l.length < R * R || !artik(l)) return; for (const i of l) a[i] = 0; });
     const on = new Uint8Array(n), all = []; for (let i = 0; i < n; i++) on[i] = a[i] > .05 ? 1 : 0; parts(on, w, h, l => all.push(l)); const big = Math.max(0, ...all.map(l => l.length)); // kenarda kopuk kalan küçük parça da gider
     for (const l of all) if (l.length < big * .03 && edge(l)) for (const i of l) a[i] = 0;
     const s = blur(blur(a, r), Math.max(1, r - 1)); for (let i = 0; i < n; i++) s[i] = Math.max(soft(s[i], .46, .66), thin[i] ? a[i] : 0); return s;
@@ -263,9 +266,9 @@ const AracFoto2 = (() => {
   }
 
   /* ---- Bölme ---- */
-  function split(c, cols, rows) {
-    cols = Math.max(1, Math.round(+cols || 1)); rows = Math.max(1, Math.round(+rows || 1)); const n = Math.floor(Math.min(c.width / cols, c.height / rows)), l = Math.floor((c.width - n * cols) / 2), t = Math.floor((c.height - n * rows) / 2), out = []; if (n < 1) return out;
-    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) { const [p, x] = make(n, n); x.drawImage(c, l + k * n, t + r * n, n, n, 0, 0, n, n); out.push(p); } return out;
+  function split(c, cols, rows, oran = 1) { // oran: her parçanın en/boy oranı
+    cols = Math.max(1, Math.round(+cols || 1)); rows = Math.max(1, Math.round(+rows || 1)); const n = Math.floor(Math.min(c.width / cols, c.height * oran / rows)), b = Math.floor(n / oran), l = Math.floor((c.width - n * cols) / 2), t = Math.floor((c.height - b * rows) / 2), out = []; if (n < 1 || b < 1) return out;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) { const [p, x] = make(n, b); x.drawImage(c, l + k * n, t + r * b, n, b, 0, 0, n, b); out.push(p); } return out;
   }
 
   /* ---- Anlık fotoğraf ---- */

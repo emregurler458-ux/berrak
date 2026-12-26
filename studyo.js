@@ -250,8 +250,8 @@ const Studio = (() => {
   let nt; function note(t) { const n = q(".s-note"); n.textContent = t; n.hidden = false; clearTimeout(nt); nt = setTimeout(() => n.hidden = true, 3500); }
   const CSS = `.studio{position:fixed;inset:0;z-index:10;background:var(--ink);display:grid;grid-template:auto minmax(0,1fr)/128px minmax(0,1fr) 290px;font-size:var(--yazi-govde)}
 .studio button{border:0;border-radius:var(--kose-m);background:var(--panel);padding:var(--b8) var(--b12)}.studio button:hover:not(:disabled){background:var(--line)}.studio button:disabled{opacity:.45;cursor:default}
-.studio .btn{background:var(--sun);padding:var(--b8) var(--b16)}.studio .btn:hover:not(:disabled){background:var(--sun-koyu)}.studio .btn.alt{background:none}
-.studio button[aria-pressed=true]{background:var(--sun-ince);color:var(--sun-koyu);font-weight:600}
+.studio .btn{background:var(--dolu);padding:var(--b8) var(--b16)}.studio .btn:hover:not(:disabled){background:var(--dolu-koyu)}.studio .btn.alt{background:none}
+.studio button[aria-pressed=true]{background:var(--sun-ince);color:var(--sun-koyu);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--sun)}
 .s-top{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--b8);align-items:center;padding:max(var(--b8),env(safe-area-inset-top)) var(--b12) var(--b8);border-bottom:1px solid var(--line)}.s-top .sp{flex:1}
 .s-menu{position:relative}.s-menu>div{position:absolute;top:calc(100% + 6px);left:0;z-index:3;width:230px;max-height:70vh;overflow:auto;background:var(--deep);border:1px solid var(--line);border-radius:var(--kose-m);padding:var(--b8);display:grid;gap:var(--b2)}
 .s-menu>div button{background:none;text-align:left}.s-menu>div[hidden]{display:none}
@@ -290,7 +290,7 @@ const Studio = (() => {
     root.addEventListener("pointerdown", e => { if (!e.target.closest(".s-menu")) shut(); });
     addEventListener("keydown", keys, true); addEventListener("keyup", keyup, true); ro = new ResizeObserver(() => D && fit()); ro.observe(q(".s-view"));
   }
-  let ro; const shut = () => root.querySelectorAll(".s-menu>div").forEach(p => { p.hidden = true; p.previousSibling.setAttribute("aria-expanded", false); });
+  let ro, onClose; const shut = () => root.querySelectorAll(".s-menu>div").forEach(p => { p.hidden = true; p.previousSibling.setAttribute("aria-expanded", false); });
   function keyup(e) { if (e.key === " ") space = false; }
   function keys(e) {
     e.stopPropagation(); const typing = e.target.matches?.("input[type=text],select"), k = e.key.toLowerCase(); if (typing) return;
@@ -321,12 +321,13 @@ const Studio = (() => {
     const box = q(".s-lay"); box.replaceChildren(); [...D.layers].map((y, i) => [y, i]).reverse().forEach(([y, i]) => { const d = document.createElement("div"); d.className = i === D.act ? "on" : ""; const e = document.createElement("button"); e.className = "ey"; e.textContent = y.vis ? "Gizle" : "Göster"; e.onclick = () => { if (dlg) return; y.vis = !y.vis; save(); }; const t = mk(88, 72), k = Math.min(88 / D.w, 72 / D.h); g2(t).drawImage(y.c, (88 - D.w * k) / 2, (72 - D.h * k) / 2, D.w * k, D.h * k); const n = document.createElement("button"); n.className = "nm"; n.textContent = y.name; n.onclick = () => { if (dlg) return; D.act = i; D.maskOn = false; ui(); draw(); }; d.append(t, n, e); box.append(d); });
     q("[data-o=mask]").textContent = l.mask ? "Maskeyi kaldır" : "Maske ekle"; q("[data-o=del]").disabled = D.layers.length < 2; q("[data-o=up]").disabled = D.act > D.layers.length - 2; q("[data-o=down]").disabled = q("[data-o=merge]").disabled = !D.act;
   }
-  function close() { removeEventListener("keydown", keys, true); removeEventListener("keyup", keyup, true); ro.disconnect(); clearTimeout(nt); root.remove(); document.body.style.overflow = ""; document.getElementById("work").inert = false; const ac = ["studyoAc", "studio"].map(i => document.getElementById(i)).find(b => b.offsetParent); ac?.focus({ preventScroll: true }); root = D = hist = dlg = src0 = edge = over = st = drag = pinch = null; pts.clear(); }
-  async function open(blob, done) {
+  function close() { removeEventListener("keydown", keys, true); removeEventListener("keyup", keyup, true); ro.disconnect(); clearTimeout(nt); root.remove(); document.body.style.overflow = ""; document.getElementById("work").inert = false; const ac = ["studyoAc", "studio"].map(i => document.getElementById(i)).find(b => b.offsetParent); ac?.focus({ preventScroll: true }); root = D = hist = dlg = src0 = edge = over = st = drag = pinch = null; pts.clear(); onClose?.(); }
+  async function open(blob, done, bitti) {
     if (root) return; const b = await createImageBitmap(blob); if (root) return b.close(); // çift dokunuş
     const k = Math.min(1, Math.sqrt((coarse ? 4e6 : 9e6) / (b.width * b.height))), w = Math.max(1, Math.round(b.width * k)), h = Math.max(1, Math.round(b.height * k)), c = mk(w, h), x = g2(c); x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, w, h); b.close();
-    D = { w, h, act: 0, sel: null, layers: [layer(c, "Arka plan")] }; hist = [snapshot()]; hi = 0; onDone = done; tool = "brush"; opt.size = Math.max(6, Math.round(Math.max(w, h) / 30)); opt.tsize = Math.min(600, Math.max(10, Math.round(Math.min(w, h) / 10)));
+    D = { w, h, act: 0, sel: null, layers: [layer(c, "Arka plan")] }; hist = [snapshot()]; hi = 0; onDone = done; onClose = bitti; tool = "brush"; opt.size = Math.max(6, Math.round(Math.max(w, h) / 30)); opt.tsize = Math.min(600, Math.max(10, Math.round(Math.min(w, h) / 10)));
     build(); ui(); fit(); q("[data-done]").focus({ preventScroll: true }); if (k < 1) note(`Fotoğraf düzenleme için ${w}×${h} boyutuna küçültüldü.`);
   }
-  return { open, _t: { get D() { return D; }, OPS, ADJ, FIL, get hist() { return hist; }, setTool, opt, openDlg, get dlg() { return dlg; }, view: () => ({ Z, PX, PY, el: view }), setCol: c => col = c } };
+  // Kapanırsa kaybolmasın diye dışarısı işin değişip değişmediğini ve son hâlini sorar
+  return { open, get degisti() { return !!root && hi > 0; }, get an() { return hist?.[hi]; }, yedek: () => flat(), _t: { get D() { return D; }, OPS, ADJ, FIL, get hist() { return hist; }, setTool, opt, openDlg, get dlg() { return dlg; }, view: () => ({ Z, PX, PY, el: view }), setCol: c => col = c } };
 })();

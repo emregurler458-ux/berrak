@@ -1,5 +1,5 @@
 "use strict";
-// Son Dokunuş medya araçları: PDF, ses ayıklama, slayt gösterisi, hedef boyut hesabı. Her şey cihazda çalışır.
+// Last Touch medya araçları: PDF, ses ayıklama, slayt gösterisi, hedef boyut hesabı. Her şey cihazda çalışır.
 const AracMedya = (() => {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const hush = () => {};
@@ -81,7 +81,7 @@ const AracMedya = (() => {
     put("%PDF-1.4\n%"); put(new Uint8Array([0xE2, 0xE3, 0xCF, 0xD3, 10]), 5);
     obj(1, "<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
     obj(2, `<< /Type /Pages /Count ${imgs.length} /Kids [${imgs.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}] >>\nendobj\n`);
-    obj(3, "<< /Producer (Son Dokunus) >>\nendobj\n");
+    obj(3, "<< /Producer (Last Touch) >>\nendobj\n");
     imgs.forEach((m, i) => {
       const id = 4 + i * 3, [P, Q] = m.w > m.h ? [A4[1], A4[0]] : A4;
       const k = Math.min((P - 2 * MARGIN) / m.w, (Q - 2 * MARGIN) / m.h), w = m.w * k, h = m.h * k;

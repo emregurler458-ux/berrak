@@ -1,4 +1,4 @@
-// Son Dokunuş video araçları 2: birleştirme, müzik ekleme, bumerang, tersine oynatma. Her şey cihazda, gerçek zamanlı kaydedilir.
+// Last Touch video araçları 2: birleştirme, müzik ekleme, bumerang, tersine oynatma. Her şey cihazda, gerçek zamanlı kaydedilir.
 const AracVideo2 = (() => {
   "use strict";
   const STOP = "Durduruldu", SONG_FADE = 1.2, SONG_MAX = 600, MB = 1048576;
@@ -239,7 +239,7 @@ const AracVideo2 = (() => {
     for (let i = 0; i < n; i++) {
       const s = el[Math.min(i, 1)]; if (i > 1) s.put(files[i]);
       await ready(j, s.v, name(i)); durs.push(await length(j, s.v));
-      if (!i) [W, H] = fit(s.v.videoWidth, s.v.videoHeight, o.max);
+      if (!i) [W, H] = o.boy || fit(s.v.videoWidth, s.v.videoHeight, o.max);
     }
     if (n > 2) { el[1].put(files[1]); await ready(j, el[1].v, name(1)); }
 
@@ -264,6 +264,7 @@ const AracVideo2 = (() => {
     const paint = (v, k) => {
       const w = v.videoWidth, h = v.videoHeight; if (!w || !h || v.readyState < 2) return;
       if (Math.abs(w / h / (W / H) - 1) < .015) x.drawImage(v, 0, 0, W, H);
+      else if (o.kirp) x.drawImage(v, ...place(w, h, W, H, true));
       else {
         // Zemin: kare minicik çizilir, büyütülünce kendiliğinden bulanır. Üç karede bir yumuşakça yenilenir
         if (tint % 3 === 0) { bx.globalAlpha = tint ? .35 : 1; bx.drawImage(v, ...place(w, h, bg.width, bg.height, true)); }
@@ -373,6 +374,46 @@ const AracVideo2 = (() => {
         return { buffer, start, vol };
       };
       return roll(j, [video], { max: side(opt, 1280), fade: 0, vol: clamp(num(opt?.orig, .3), 0, 2), tell: teller(say, "Müzik ekleniyor"), song });
+    });
+  }
+
+  /* ---------- Başka orana getirme ---------- */
+  function reshape(file, opt, say, alive) {
+    return work(alive, async j => {
+      if (!file) throw new Error("Önce bir video seç.");
+      j.check();
+      return roll(j, [file], { max: 1280, boy: [opt.W, opt.H], kirp: !!opt.kirp, fade: 0, vol: 1, tell: teller(say, "Video hazırlanıyor") });
+    });
+  }
+
+  /* ---------- Öncesi ve sonrası ---------- */
+  // Çizginin yeri: 1 hep öncesi, 0 hep sonrası. [an, yer]
+  const YOL = [[0, 1], [1, 1], [3, 0], [3.8, 0], [4.7, .5], [5.8, .5], [6.6, 0], [7.8, 0]];
+  function lineAt(t) {
+    for (let i = 1; i < YOL.length; i++) if (t < YOL[i][0]) { const [a, p] = YOL[i - 1], [b, q] = YOL[i], k = (t - a) / (b - a); return p + (q - p) * k * k * (3 - 2 * k); }
+    return YOL[YOL.length - 1][1];
+  }
+  // once, sonra: aynı boyda iki tuval. yazi: köşelere ne olduğu yazılır. alt: fotoğrafın alt kenarı; yazılar orada durur, paylaşım uygulamasının düğmeleri örtmez
+  function compare(once, sonra, opt, say, alive) {
+    return work(alive, async j => {
+      j.check();
+      const W = once.width, H = once.height, cv = canvas(W, H), x = cv.getContext("2d", { alpha: false }), u = Math.min(W, H), total = YOL[YOL.length - 1][0], tell = teller(say, "Video hazırlanıyor"); j.add(() => free(cv));
+      const etiket = (s, sol, gor) => {
+        if (gor <= 0) return; const f = Math.round(u * .034), p = f * .7, y = Math.min(H, opt?.alt || H) - u * .045; x.globalAlpha = gor; x.font = "600 " + f + "px Yazi, sans-serif"; const w = x.measureText(s).width + 2 * p, l = sol ? u * .05 : W - u * .05 - w;
+        x.fillStyle = "rgba(255,255,255,.94)"; x.beginPath(); x.roundRect ? x.roundRect(l, y - f * 1.9, w, f * 1.9, f * .4) : x.rect(l, y - f * 1.9, w, f * 1.9); x.fill(); x.fillStyle = "#2b1c20"; x.textBaseline = "middle"; x.textAlign = "left"; x.fillText(s, l + p, y - f * .92); x.globalAlpha = 1;
+      };
+      const paint = v => {
+        const n = Math.round(v * W); if (n < W) x.drawImage(sonra, 0, 0); if (n > 0) x.drawImage(once, 0, 0, n, H, 0, 0, n, H);
+        if (opt?.yazi !== false) { etiket("Öncesi", true, clamp((v - .24) / .08, 0, 1)); etiket("Sonrası", false, clamp((.76 - v) / .08, 0, 1)); }
+        if (n > 0 && n < W) { x.fillStyle = "#fff"; x.fillRect(n - u * .003, 0, u * .006, H); x.beginPath(); x.arc(n, H / 2, u * .036, 0, 7); x.fill(); x.strokeStyle = "#2b1c20"; x.lineWidth = u * .005; x.lineCap = x.lineJoin = "round"; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(n + s * u * .01, H / 2 - u * .01); x.lineTo(n + s * u * .02, H / 2); x.lineTo(n + s * u * .01, H / 2 + u * .01); x.stroke(); } }
+      };
+      paint(1); const rec = tape(j, cv, []); let drawn = performance.now(); rec.start();
+      await loop(j, rec.broken, now => {
+        if (document.hidden) { rec.run(false, now); return false; }
+        rec.run(true, now); const t = rec.t(now); if (t >= total) return true;
+        if (now - drawn >= 28) { paint(lineAt(t)); drawn = now; tell(t / total); } return false;
+      });
+      return rec.finish(W, H);
     });
   }
 
@@ -504,5 +545,5 @@ const AracVideo2 = (() => {
     });
   }
 
-  return { merge, music, boomerang, reverse, math: { fit, place, level, share, songAt, songLevel, spans, bounce, backward, starts, stepAt, stopwatch } };
+  return { merge, music, boomerang, reverse, reshape, compare, math: { lineAt, fit, place, level, share, songAt, songLevel, spans, bounce, backward, starts, stepAt, stopwatch } };
 })();

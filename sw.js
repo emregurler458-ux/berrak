@@ -1,6 +1,6 @@
 // Uygulama dosyaları cihazdan açılır, internet beklenmez. Yeni sürüm arka planda iner ve sonraki açılışta gelir.
-const CACHE = "berrak-13", HEAVY = "agir-1";
-const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-512.png","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","yazi.woff2","kesfet.js","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","depo.js","arac-duzelt.js","hizli.js","LICENSES.txt"];
+const CACHE = "berrak-14", HEAVY = "agir-1";
+const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-512.png","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","yazi.woff2","kesfet.js","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","arac-paylas.js","depo.js","arac-duzelt.js","hizli.js","LICENSES.txt"];
 // Yapay zeka dosyaları açılışı bekletmesin diye ayrı iner ve sürümler arasında silinmez
 const BIG = ["tf.min.js","model.js","model-yuz.js","model-arka.js","tf-backend-wasm.min.js","tfjs-backend-wasm-simd.wasm"];
 // Örnek fotoğraflar açılıştan sonra iner; internetsizken de gezilebilsin diye

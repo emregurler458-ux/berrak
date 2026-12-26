@@ -1,4 +1,4 @@
-/* Son Dokunuş deposu: biten fotoğraf ve videoları uygulamanın içinde (IndexedDB) saklar. */
+/* Last Touch deposu: biten fotoğraf ve videoları uygulamanın içinde (IndexedDB) saklar. */
 const Depo = (() => {
   "use strict";
   const AD = "son-dokunus", SURUM = 1, BILGI = "bilgi", DOSYA = "dosya", ACMA_SURESI = 8000;
@@ -174,7 +174,9 @@ const Yarim = (() => {
     r.onerror = () => { clearTimeout(s); no(r.error); };
     r.onsuccess = () => { clearTimeout(s); const d = r.result; d.onclose = () => bag = null; d.onversionchange = () => { d.close(); bag = null; }; ok(d); };
   }).catch(e => { bag = null; throw e; });
-  const islem = async (kip, is) => { const db = await ac(); return new Promise((ok, no) => { const t = db.transaction(["bilgi", "dosya"], kip), c = {}; t.oncomplete = () => ok(c.r?.result); t.onabort = () => no(t.error); try { c.r = is(t.objectStore("bilgi"), t.objectStore("dosya")); } catch (e) { bag = null; no(e); } }); };
+  // Bağlantı kopmuşsa (iPhone arka plandan dönünce olur) bir kez yeniden açıp dener
+  const islem = async (kip, is, son) => { const db = await ac(); try { return await bir(db, kip, is); } catch (e) { if (son || /^(QuotaExceededError|DataCloneError)$/.test(e?.name)) throw e; bag = null; try { db.close(); } catch { /* zaten kapalı */ } return islem(kip, is, true); } };
+  const bir = (db, kip, is) => new Promise((ok, no) => { const t = db.transaction(["bilgi", "dosya"], kip), c = {}; t.oncomplete = () => ok(c.r?.result); t.onabort = () => no(t.error); try { c.r = is(t.objectStore("bilgi"), t.objectStore("dosya")); } catch (e) { no(e); try { t.abort(); } catch { /* zaten bitmiş */ } } }); // yarım yazılan bilgi dosyasız kalmasın
   // dosyalar: { ana, zemin }; yalnızca değişince verilir. Eski iPhone Blob saklayamazsa ham bayt yazılır
   const yaz = async (bilgi, dosyalar) => {
     const koy = d => islem("readwrite", (b, f) => { b.put(bilgi); if (d) f.put(d, bilgi.id); });

@@ -8,7 +8,7 @@ const Kesfet = (() => {
   // [ad, görünen ad, tek cümle, konu, başlatacağı iş, not, örnek fotoğrafla denerken farklıysa işi]
   const KISI = "İlk seferde 13 MB iner, sonra internetsiz çalışır.", bas = id => () => $(id).click();
   const FILM = { slayt: ["cizim-1", "ikirenk-1", "sicak-1", "sipsak-1"] }; // sonucu video olan örnekler ve hangi fotoğraflardan yapıldığı
-  function slaytDene() { document.querySelector("[name=ssize2][value='1080x1080']").checked = true; olunca(() => items.filter(i => i.ornek && !i.video).every(i => i.still), () => $("slide").click()); }
+  function slaytDene() { document.querySelector("[name=ssize2][value='1080x1080']").checked = true; const l = items.filter(i => i.ornek && !i.video).slice(-FILM.slayt.length); olunca(() => l.every(i => i.still), () => { yalniz = l; try { $("slide").click(); } finally { yalniz = null; } }); } // kişinin kendi fotoğrafları karışmaz
   const olunca = (k, is, n = 100) => k() ? is() : n && setTimeout(olunca, 100, k, is, n - 1);
   const ORNEK = [
     ["arka", "Arka planı sil", "Kişi ya da eşya kalır, arkası gider.", "insan", GO.arka, KISI],
@@ -73,6 +73,7 @@ const Kesfet = (() => {
       ["cikart", "Çıkartma yap", "Kişiyi ya da hayvanı ayırır, çevresine beyaz kenar ekler.", "sticker whatsapp etiket", git("cikart"), "cikart"],
       ["polaroid", "Şipşak çerçeve", "Beyaz kenar ekler, altına notunu yazar.", "polaroid anı", git("polaroid"), "sipsak"],
       ["t:yazi", "Yazı ve emoji ekle", "Fotoğrafa yazı, emoji ya da çerçeve koyar.", "metin kalp çerçeve", { tab: "yazi" }],
+      ["dijital", "Eski dijital makine", "2000'lerin flaşlı ve kumlu görüntüsünü, tarihiyle verir.", "retro nostalji y2k digicam flaş tarih damgası film", git("dijital")],
       ["ikirenk", "İki renge boya", "Fotoğrafı seçtiğin iki renkle gösterir.", "poster afiş", git("ikirenk"), "ikirenk"],
       ["minyatur", "Maket gibi göster", "Yüksekten çekilen yeri maket gibi gösterir.", "minyatür tilt oyuncak", git("minyatur"), "maket"],
       ["ayna", "Yarısını yansıt", "Seçtiğin yarıyı karşı tarafa yansıtır.", "ayna simetri", git("ayna")]]],
@@ -80,11 +81,15 @@ const Kesfet = (() => {
       ["kolaj", "Kolaj", "2 ile 9 fotoğrafı tek karede toplar.", "birleştir yan yana", git("kolaj")],
       ["slayt", "Fotoğraflardan video", "Fotoğrafların sırayla geçtiği sessiz video yapar.", "slayt sunum klip", git("slayt"), "slayt"],
       ["boyut", "Paylaşım boyutu", "Instagram, WhatsApp ya da kapak boyuna getirir.", "sosyal medya hikaye reels profil durum story", git("boyut")],
-      ["parca", "Parçalara böl", "Fotoğrafı 3, 6 ya da 9 kareye böler.", "instagram ızgara profil", git("parca")]]],
+      ["oncesi", "Öncesi ve sonrası videosu", "Yaptığın değişikliği kayan çizgiyle gösteren video yapar.", "karşılaştır reels tiktok paylaş fark", git("oncesi")],
+      ["kaydirma", "Kaydırmalı gönderi", "Geniş fotoğrafı yana kaydırılan 2-5 kareye böler.", "instagram carousel panorama albüm yan yana", git("kaydirma")],
+      ["serit", "Fotoğraf şeridi", "2-4 fotoğrafı kabinde çekilmiş gibi alt alta dizer.", "photobooth kabin vesikalık anı arkadaş kolaj", git("serit")],
+      ["parca", "Parçalara böl", "Profilde yan yana duracak 3, 6 ya da 9 parça yapar.", "instagram ızgara profil", git("parca")]]],
     ["Videomu düzenle", [
       ["t:duzen", "Kes ve hızlandır", "Videoyu kısaltır, hızını ve sesini ayarlar.", "kırp süre yavaş sessiz ses kapat döndür çevir video", { tab: "duzen", v: 1 }],
       ["sabit", "Titremeyi azalt", "Sallanan videoyu sakinleştirir, kenarlardan biraz kırpar.", "sallantı sabitle", GO.sabit],
       ["muzik", "Müzik ekle", "Videoya seçtiğin müziği koyar.", "şarkı ses", git("muzik", { v: 1 })],
+      ["dikey", "Dik ekrana sığdır", "Yatay videoyu hikâye boyuna getirir, boşluğu doldurur.", "dikey reels tiktok story oran 9:16 yatay", git("dikey", { v: 1 })],
       ["birles", "Videoları birleştir", "2 ile 10 videoyu sırayla tek video yapar.", "ekle montaj", git("birles", { v: 1 })],
       ["gif", "GIF yap", "Kısa bölümü sessiz, dönen bir görüntüye çevirir.", "hareketli resim video", GO.gif],
       ["geri", "Geriye oynat", "İlk 10 saniyeyi tersten ve sessiz oynatır.", "ters video", git("geri", { v: 1 })],
@@ -103,17 +108,14 @@ const Kesfet = (() => {
   }
   const nokta = (e, k) => { const r = k.getBoundingClientRect(); return e.clientX || e.clientY ? [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100] : [50, 45]; };
 
-  /* Vitrin: büyük fotoğraf, dokununca öncesi ile sonrası arasında gider gelir */
-  const VITRIN = ["isik", "renkli", "sil", "gizle"]; let vit = 0, bekleyen = 0;
-  function vitrin(i, x, y) {
-    vit = (i + VITRIN.length) % VITRIN.length; const o = bul(VITRIN[vit]), k = $("vitrin"); clearTimeout(bekleyen);
-    k.classList.add("ani"); k.classList.remove("acik"); k.replaceChildren(resim(o.id, 1, o.ad + ", öncesi"), resim(o.id, 2, o.ad + ", sonrası")); for (const m of k.children) m.loading = "eager";
-    $("vitrinAd").textContent = o.ad; $("vitrinSoz").textContent = o.soz; durum(false);
-    document.querySelectorAll("#vitrinSec button").forEach((b, n) => b.setAttribute("aria-pressed", n === vit));
-    const son = k.lastElementChild; (son.decode?.() || Promise.resolve()).catch(() => {}).then(() => { if (son.isConnected) bekleyen = setTimeout(() => { yay(k, x ?? 50, y ?? 42, true); durum(true); }, sakin.matches ? 0 : 700); });
+  /* Vitrin: öncesi solda, sonrası sağda; aradaki çizgi sürüklenir */
+  const VITRIN = ["urun", "renkli", "bulanik", "pus"]; let vit = 0;
+  function vitrin(i) {
+    vit = i; const o = bul(VITRIN[i]), k = $("vitrin"), [son, on] = k.querySelectorAll("img"), s = k.querySelector("input");
+    on.src = res(o.id, 1); son.src = res(o.id, 2); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası"; s.value = o.dur; s.oninput(); etiket(k, o.dur);
+    $("vitrinAd").textContent = o.ad; $("vitrinSoz").textContent = o.soz;
+    document.querySelectorAll("#vitrinSec button").forEach((b, n) => b.setAttribute("aria-pressed", n === i));
   }
-  const durum = ac => { $("vitrin").setAttribute("aria-pressed", ac); $("vitrinDurum").textContent = ac ? "Sonrası" : "Öncesi"; };
-
   /* Örnek duvarı: farklı boylarda, sonu olan sütunlar */
   let konu = "";
   function karo(o) {
@@ -154,13 +156,13 @@ const Kesfet = (() => {
   let simdi = null, acilis = 0;
   function ac(id) {
     const o = bul(id), d = $("ornek"), k = $("ornekKiyas"); simdi = o; film(o); $("ornekDene").disabled = false; const [son, on] = k.querySelectorAll("img"); const no = ++acilis, ac1 = () => no === acilis && k.classList.remove("bekle"); k.classList.add("bekle"); setTimeout(ac1, 1800); on.src = res(id, 1); son.src = res(id, 2); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası";
-    k.style.setProperty("--ar", ORAN[id] || 1); $("ornekAd").textContent = o.ad; $("ornekSoz").textContent = o.soz; $("ornekNot").textContent = o.not || "İnternetsiz de çalışır."; const s = k.querySelector("input"); s.value = o.dur; s.oninput(); etiket(o.dur);
+    k.style.setProperty("--ar", ORAN[id] || 1); $("ornekAd").textContent = o.ad; $("ornekSoz").textContent = o.soz; $("ornekNot").textContent = o.not || "İnternetsiz de çalışır."; const s = k.querySelector("input"); s.value = o.dur; s.oninput(); etiket(k, o.dur);
     const i = ORNEK.indexOf(o), sira = [...ORNEK.slice(i + 1), ...ORNEK.slice(0, i)], kon = o.konu.split(" "), ayni = sira.filter(q => q.konu.split(" ").some(x => kon.includes(x))).slice(0, 2), l = [...ayni, ...sira.filter(q => !ayni.includes(q))].slice(0, 4); // ikisi benzer, ikisi sıradaki: gezdikçe değişir
     $("ornekBenzer").replaceChildren(...l.map(q => { const b = el("button", "mini"); b.append(resim(q.id, 2), el("span", "", q.ad)); b.onclick = () => ac(q.id); return b; }));
     if (!d.open) d.showModal(); d.scrollTop = 0; if (FILM[id]) return ac1(); $("ornekAd").focus?.({ preventScroll: true });
     k.getAnimations().forEach(a => a.cancel()); Promise.allSettled([on, son].map(m => m.decode?.())).then(() => { if (no !== acilis) return; ac1(); if (!sakin.matches && d.open) k.animate([{ "--x": "100%" }, { "--x": "6%", offset: .62 }, { "--x": o.dur + "%" }], { duration: 1900, delay: 250, fill: "backwards", easing: "ease-in-out" }); }); // önce bütün fark görünür, sonra çizgi durur
   }
-  const etiket = v => { $("ornekKiyas").classList.toggle("sol", v < 20); $("ornekKiyas").classList.toggle("sag", v > 80); }; // çizgi etiketin üstünden geçmesin
+  const etiket = (k, v) => { k.classList.toggle("sol", v < 20); k.classList.toggle("sag", v > 80); }; // çizgi etiketin üstünden geçmesin
   const kapat = () => $("ornek").open && $("ornek").close();
   async function dene(o) { // örnek fotoğrafı düzenleyicide açar
     const b = $("ornekDene"); b.disabled = true;
@@ -230,12 +232,11 @@ const Kesfet = (() => {
     adlar();
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const sec = $("vitrinSec"); VITRIN.forEach((id, i) => { const b = el("button"); b.append(resim(id, 2)); b.setAttribute("aria-label", bul(id).ad); b.onclick = () => vitrin(i); sec.append(b); });
-    $("vitrin").onclick = e => { clearTimeout(bekleyen); const [x, y] = nokta(e, $("vitrin")), a = !$("vitrin").classList.contains("acik"); yay($("vitrin"), x, y, a); durum(a); };
     $("vitrinDene").onclick = () => ac(VITRIN[vit]);
     for (const [k, ad] of KONU) { const b = el("button", "pill", ad); b.setAttribute("aria-pressed", k === ""); b.onclick = () => { konu = k; [...$("konular").children].forEach(q => q.setAttribute("aria-pressed", q === b)); duvar(); }; $("konular").append(b); }
     document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar");
     $("aracAra").oninput = e => { araclar(e.target.value); const n = $("aracListe").querySelectorAll("button").length; $("aracSay").textContent = !e.target.value.trim() ? "" : n === ARAC.reduce((t, [, l]) => t + l.length, 0) ? "Bütün araçlar. Ne yapmak istediğini yaz." : n ? n + " araç bulundu." : "Araç bulunamadı."; };
-    $("ornekKiyas").querySelector("input").addEventListener("input", e => etiket(+e.target.value)); $("ornekKapat").onclick = kapat; $("ornek").addEventListener("close", () => film(null)); $("ornek").onclick = e => { if (e.target === $("ornek")) kapat(); };
+    for (const k of [$("vitrin"), $("ornekKiyas")]) { const s = k.querySelector("input"), oku = () => etiket(k, +s.value); s.addEventListener("input", oku); for (const t of ["pointerdown", "pointermove"]) k.addEventListener(t, oku); } $("ornekKapat").onclick = kapat; $("ornek").addEventListener("close", () => film(null)); $("ornek").onclick = e => { if (e.target === $("ornek")) kapat(); };
     $("ornekSec").onclick = () => ask(simdi.go); // dosya seçilince pencere kapanır, vazgeçerse örnekte kalır
     $("ornekKiyas").addEventListener("pointerdown", () => $("ornekKiyas").getAnimations().forEach(a => a.cancel())); $("ornekDene").onclick = () => dene(simdi);
     let n = 0; addEventListener("resize", () => { const y = innerWidth < 640 ? 2 : innerWidth < 1100 ? 3 : 4; if (y !== n && +$("cards").dataset.n !== y) duvar(); n = y; });
