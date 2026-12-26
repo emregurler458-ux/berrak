@@ -50,6 +50,7 @@ const Kesfet = (() => {
       ["t:renk", "Siyah beyaz yap", "Renkleri kaldırır, gölgeleri korur.", "siyah beyaz gri nostalji", { tab: "renk", set: { ...PRESETS["Siyah beyaz"] } }],
       ["t:renk", "Hazır renkler", "Tek dokunuşla renk havasını değiştirir.", "filtre canlı sıcak soğuk sinema", GO.sicak, "sicak"],
       ["t:renk", "Eski fotoğrafı renklendir", "Siyah beyaz fotoğrafa tahmini renk verir.", "siyah beyaz nostalji aile renk ver", GO.renkli, "renkli"],
+      ["onar", "Eski fotoğrafı onar", "Solan, sararan tonları toparlar, ince çizikleri doldurur.", "eski solmuş sararmış çizik leke restore tamir aile", git("onar")],
       ["pus", "Sisi azalt", "Sisli ya da soluk manzarayı açar.", "pus sis duman soluk", GO.pus, "pus"],
       ["t:duzen", "Kırp, döndür, düzelt", "Kenarı keser, yan duran fotoğrafı düzeltir.", "kes çevir eğim oran yamuk yan", { tab: "duzen" }],
       ["perspektif", "Perspektif düzelt", "Arkaya yatan binayı, tabelayı ve tabloyu dik gösterir.", "eğik bina yamuk dik mimari tablo tabela düzelt", git("perspektif")],
@@ -72,7 +73,7 @@ const Kesfet = (() => {
       ["belge", "Belge tara", "Eğik çekilmiş kâğıdı düz sayfa yapar.", "kağıt fatura evrak tarayıcı", GO.belge, "belge"],
       ["imza", "İmza çıkar", "Kâğıttaki imzayı saydam resme çevirir.", "imza kaşe saydam png arka plan", git("imza")],
       ["pdf", "PDF yap", "Fotoğrafları A4 sayfası yapar, istersen dosyayı küçültür.", "belge evrak dosya mb küçült", git("pdf")],
-      ["urun", "Ürün fotoğrafı", "Ürünü beyaz zemine ortalar, gölge koyar.", "satış ilan pazar trendyol eşya", GO.urun, "urun"],
+      ["urun", "Ürün fotoğrafı", "Bir ya da çok ürünü beyaz zemine ortalar, gölge koyar.", "satış ilan pazar trendyol eşya", GO.urun, "urun"],
       ["filigran", "Üstüne adını yaz", "Adını bütün görüntüye silik yazar.", "filigran imza telif koruma", git("filigran")],
       ["t:cikti", "Dosya boyutunu sınırla", "Başvuru için fotoğrafı istenen boyuta küçültür.", "kb küçült jpg png başvuru", { tab: "cikti" }]]],
     ["Eğlenceli hâle getir", [
@@ -97,6 +98,8 @@ const Kesfet = (() => {
       ["sabit", "Titremeyi azalt", "Sallanan videoyu sakinleştirir, kenarlardan biraz kırpar.", "sallantı sabitle", GO.sabit],
       ["muzik", "Müzik ekle", "Videoya seçtiğin müziği koyar.", "şarkı ses", git("muzik", { v: 1 })],
       ["dikey", "Dik ekrana sığdır", "Yatay videoyu hikâye boyuna getirir, boşluğu doldurur.", "dikey reels tiktok story oran 9:16 yatay", git("dikey", { v: 1 })],
+      ["zamanli", "Zamanlı yazı", "Videonun seçtiğin saniyelerinde görünen yazılar koyar.", "altyazı alt yazı metin başlık söz caption", git("zamanli", { v: 1 })],
+      ["durum", "Durum için böl", "Uzun videoyu 30, 60 ya da 90 saniyelik parçalara ayırır.", "hikaye story parça bölme kes uzun paylaş", git("durum", { v: 1 })],
       ["birles", "Videoları birleştir", "2-10 videoyu sırayla tek video yapar.", "ekle montaj", git("birles", { v: 1 })],
       ["gif", "GIF yap", "Kısa bölümü sessiz, dönen bir görüntüye çevirir.", "hareketli resim video", GO.gif],
       ["geri", "Geriye oynat", "İlk 10 saniyeyi tersten ve sessiz oynatır.", "ters video", git("geri", { v: 1 })],
@@ -119,8 +122,9 @@ const Kesfet = (() => {
   const VITRIN = ["urun", "renkli", "bulanik", "pus"]; let vit = 0;
   function vitrin(i) {
     vit = i; const o = bul(VITRIN[i]), k = $("vitrin"), [son, on] = k.querySelectorAll("img"), s = k.querySelector("input");
-    on.src = res(o.id, 1); son.src = res(o.id, 2); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası"; s.value = o.dur; s.oninput(); etiket(k, o.dur);
-    $("vitrinAd").textContent = o.ad; $("vitrinSoz").textContent = o.soz;
+    // ilk örnek index.html içinde yazılı gelir: aynıysa yeniden yüklenmez, yeniden yerleştirilmez
+    [[on, 1], [son, 2]].forEach(([m, n]) => { if (m.getAttribute("src") !== res(o.id, n)) m.src = res(o.id, n); }); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası"; s.value = o.dur; s.oninput(); etiket(k, o.dur);
+    $("vitrinAd").textContent !== o.ad && ($("vitrinAd").textContent = o.ad); $("vitrinSoz").textContent !== o.soz && ($("vitrinSoz").textContent = o.soz);
     document.querySelectorAll("#vitrinSec button").forEach((b, n) => b.setAttribute("aria-pressed", n === i));
   }
   /* Örnek duvarı: farklı boylarda, sonu olan sütunlar */
@@ -159,6 +163,21 @@ const Kesfet = (() => {
     fetch("o-" + o.id + ".mp4").then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(b => { if (!m.isConnected || !$("ornek").open) return; m.src = filmAdres = URL.createObjectURL(b); if (!sakin.matches) m.play().catch(() => {}); }).catch(() => { if (m.isConnected) $("ornekNot").textContent = "Video açılamadı. İnternetini kontrol edip yeniden dene."; });
   }
 
+  /* Fotoğrafın izi: renkleri kalan, ışığı eşitlenmiş çok yumuşak küçük bir resim. Panelin arkasında durur.
+     Işığı fotoğrafa göre değişmez (koyu fotoğraf paneli karartmaz) ve hiçbir yeri 230'dan koyu olamaz: yazı her fotoğrafta okunur. */
+  function izle(m) {
+    const n = 7, tuval = b => { const c = el("canvas"); c.width = c.height = b; return [c, c.getContext("2d", { willReadFrequently: b === n })]; }; let [c, x] = tuval(48); x.fillStyle = "#fff"; x.fillRect(0, 0, 48, 48); x.drawImage(m, 0, 0, 48, 48);
+    let [k, y] = tuval(n); y.imageSmoothingQuality = "high"; y.drawImage(c, 0, 0, n, n); const r = y.getImageData(0, 0, n, n), d = r.data, isik = i => d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114, sinir = (v, a) => Math.max(-a, Math.min(a, v)); let ort = 0; const renk = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { const q = isik(i); ort += q / (n * n); for (let j = 0; j < 3; j++) renk[j] += (d[i + j] - q) / (n * n); }
+    for (let i = 0; i < d.length; i += 4) { const q = isik(i), w = 245 + sinir((q - ort) * .12, 9), s = [0, 1, 2].map(j => w + sinir((d[i + j] - q) * .42 + renk[j] * .25, 36)), eksik = 230 - (s[0] * .299 + s[1] * .587 + s[2] * .114); for (let j = 0; j < 3; j++) d[i + j] = s[j] + Math.max(0, eksik); }
+    y.putImageData(r, 0, 0); for (const b of [24, 48, 96]) { [c, x] = tuval(b); x.imageSmoothingQuality = "high"; x.drawImage(k, 0, 0, b, b); k = c; } return `url(${k.toDataURL("image/jpeg", .9)})`;
+  }
+  let izi = "";
+  function izKoy() { // açık fotoğraf değişince düzenleyici ve Stüdyo yeni izi alır; gizlenen yüz izde de gizli resimden gelir
+    const u = cur ? kapak(cur) || "" : ""; if (u === izi) return; izi = u; if (!u) return document.body.style.removeProperty("--iz");
+    const m = new Image(); m.onload = () => { if (izi === u) document.body.style.setProperty("--iz", izle(m)); }; m.src = u;
+  }
+
   /* Örnek ekranı */
   let simdi = null, acilis = 0;
   function ac(id) {
@@ -167,7 +186,7 @@ const Kesfet = (() => {
     const i = ORNEK.indexOf(o), sira = [...ORNEK.slice(i + 1), ...ORNEK.slice(0, i)], kon = o.konu.split(" "), ayni = sira.filter(q => q.konu.split(" ").some(x => kon.includes(x))).slice(0, 2), l = [...ayni, ...sira.filter(q => !ayni.includes(q))].slice(0, 4); // ikisi benzer, ikisi sıradaki: gezdikçe değişir
     $("ornekBenzer").replaceChildren(...l.map(q => { const b = el("button", "mini"); b.append(resim(q.id, 2), el("span", "", q.ad)); b.onclick = () => ac(q.id); return b; }));
     if (!d.open) d.showModal(); d.scrollTop = 0; if (FILM[id]) return ac1(); $("ornekAd").focus?.({ preventScroll: true });
-    k.getAnimations().forEach(a => a.cancel()); Promise.allSettled([on, son].map(m => m.decode?.())).then(() => { if (no !== acilis) return; ac1(); if (!sakin.matches && d.open) k.animate([{ "--x": "100%" }, { "--x": "6%", offset: .62 }, { "--x": o.dur + "%" }], { duration: 1900, delay: 250, fill: "backwards", easing: "ease-in-out" }); }); // önce bütün fark görünür, sonra çizgi durur
+    k.getAnimations().forEach(a => a.cancel()); Promise.allSettled([on, son].map(m => m.decode?.())).then(() => { if (no !== acilis) return; ac1(); if (son.naturalWidth) d.style.setProperty("--iz", izle(son)); if (!sakin.matches && d.open) k.animate([{ "--x": "100%" }, { "--x": "6%", offset: .62 }, { "--x": o.dur + "%" }], { duration: 1900, delay: 250, fill: "backwards", easing: "ease-in-out" }); }); // önce bütün fark görünür, sonra çizgi durur
   }
   const etiket = (k, v) => { k.classList.toggle("sol", v < 20); k.classList.toggle("sag", v > 80); }; // çizgi etiketin üstünden geçmesin
   const kapat = () => $("ornek").open && $("ornek").close();
@@ -236,7 +255,6 @@ const Kesfet = (() => {
   }
 
   function kur() {
-    adlar();
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const sec = $("vitrinSec"); VITRIN.forEach((id, i) => { const b = el("button"); b.append(resim(id, 2)); b.setAttribute("aria-label", bul(id).ad); b.onclick = () => vitrin(i); sec.append(b); });
     $("vitrinDene").onclick = () => ac(VITRIN[vit]);
@@ -247,11 +265,13 @@ const Kesfet = (() => {
     $("ornekSec").onclick = () => ask(simdi.go); // dosya seçilince pencere kapanır, vazgeçerse örnekte kalır
     $("ornekKiyas").addEventListener("pointerdown", () => $("ornekKiyas").getAnimations().forEach(a => a.cancel())); $("ornekDene").onclick = () => dene(simdi);
     let n = 0; addEventListener("resize", () => { const y = innerWidth < 640 ? 2 : innerWidth < 1100 ? 3 : 4; if (y !== n && +$("cards").dataset.n !== y) duvar(); n = y; });
-    vitrin(0); geriTusu();
+    vitrin(0); geriTusu(); new MutationObserver(izKoy).observe($("name"), { childList: true });
+    // Kayan yer çubukların altından geçer; çubuklar büyürse (iri yazı) baştaki ve sondaki pay da büyür
+    const pay = new ResizeObserver(() => { const g = $("mhome"), y = q => document.querySelector(q).offsetHeight, m = y(".mtop"); if (!g.offsetHeight) return; for (const [a, v] of [["--ust", m || y(".mtop h1")], ["--alt", m ? y(".mnav") : 0]]) if (Math.abs(parseFloat(pay[a] ?? -1) - v) > .5) { pay[a] = v; g.style.setProperty(a, v + "px"); } }); for (const q of [".mtop", ".mtop h1", ".mnav"]) pay.observe(document.querySelector(q));
     (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { if (!$("aracListe").children.length) araclar(); }, { timeout: 4000 }); // liste boşta hazırlanır, bölüm beklemeden açılır
     let kuruldu = false; const sonra = () => { if (!kuruldu) { kuruldu = true; duvar(); } }; // duvar ekranın altında kalır, ilk görüntüyü bekletmesin
     const goster2 = () => { document.body.classList.remove("ilk"); requestAnimationFrame(() => setTimeout(sonra, 0)); setTimeout(sonra, 300); }; // önce sayfanın altı çizilir, duvar ayrı işte kurulur
     requestAnimationFrame(() => setTimeout(goster2, 0)); setTimeout(goster2, 400);
   }
-  return { kur, goster, ac, ORNEK, ORAN, ARAC, SOZ, get bolum() { return bolum; } };
+  return { kur, adlar, goster, ac, ORNEK, ORAN, ARAC, SOZ, get bolum() { return bolum; } };
 })();

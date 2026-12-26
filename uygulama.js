@@ -24,6 +24,23 @@ void main(){
     float g=exp(-float(x*x+y*y)*.12-dot(d,d)*k*.6); a+=q*g; w+=g; }
   o=vec4(a/w,1);
 }`;
+// Açılan karanlığın kumu: fotoğraf 2, 4 ve 8 kat küçültülür, kum en küçükten başlayıp her boyda kendi iriliğinde temizlenir.
+// Eşik fotoğrafın kendi kumundan ölçülür (sy parlaklık, sc renk; √parlaklığa göre 5 nokta), silinen miktar ışığın o yerde kaç kat açıldığına bağlıdır.
+const KUCULT = HEAD + `void main(){ ivec2 p=ivec2(gl_FragCoord.xy)*2; o=vec4((px(p)+px(p+ivec2(1,0))+px(p+ivec2(0,1))+px(p+ivec2(1,1)))*.25,1); }`;
+const KUM = HEAD + `uniform sampler2D d; uniform vec2 dS; uniform float sy[5],sc[5],ust,son,s,lt,br,ct; // d: bir küçük boyun temizlenmişi ile hamının farkı (a: temizlenmiş parlaklık)
+const vec3 Y=vec3(.299,.587,.114); const float HY=8.,HC=9.,HG=4.,TY=.003,TC=.001,RK=.05,SY=.1,SC=.05,GM=.2,BK=.5;
+vec4 D(ivec2 p){ return ust>0.?vec4(0):texture(d,(vec2(clamp(p,ivec2(0),ivec2(inS)-1))+.5)*.5/dS); }
+vec2 kum(float L){ float k=sqrt(clamp(L,0.,1.))*4.; int i=min(int(k),3); return mix(vec2(sy[i],sc[i]),vec2(sy[i+1],sc[i+1]),k-float(i)); }
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy); vec3 h=px(p); vec4 d0=D(p); vec3 c=h+d0.rgb; float cy=dot(c,Y),g0=ust>0.?cy:d0.a; vec2 n=max(kum(g0),vec2(.0012)); float cr=mix(cy,g0,GM);
+  float ky=.5/(n.x*n.x*HY),kc=.5/(n.y*n.y*HC),kg=.5/(n.x*n.x*HG),wy=1e-4,wc=1e-4,ay=cy*wy; vec3 ac=(c-cy)*wc; // çevresine benzemeyen nokta kendisi kalır
+  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ if(abs(x)+abs(y)>3) continue;
+    ivec2 r=p+ivec2(x,y); vec4 e=D(r); vec3 q=px(r)+e.rgb; float qy=dot(q,Y),u=qy-cr,g=ust>0.?0.:e.a-g0; vec3 z=(q-qy)-(c-cy); float f=float(x*x+y*y),m=dot(z,z)*kc;
+    float a=exp(-f*SY-u*u*ky-g*g*kg-m*.35),b=exp(-f*SC-u*u*ky*.3-g*g*kg-m); ay+=qy*a; wy+=a; ac+=(q-qy)*b; wc+=b; }
+  float F=ay/wy; vec3 C=ac/wc,R; float C2=dot(C,C); if(son>.5) C*=C2/(C2+n.y*n.y*RK+1e-8); R=C+F; if(son>.5){ vec3 b=vec3(n.y*.7,n.x,n.y*.7); R=max(vec3(0),R-BK*b*exp(-max(R,0.)/(b*2.))); F=dot(R,Y); } if(son<.5){ o=vec4(R-h,F); return; }
+  float L=clamp(F,.001,1.),G=min(pow(max(L,.012),-lt*.95),12.),v=1.+L*(G-1.),t=clamp(L*G/v,.001,1.),P=exp(-br*.8),k=G/(v*v)*P*pow(t,P-1.)*(1.+max(ct,0.)*.9); // k: bu parlaklıkta ışık kaç kat açılıyor
+  vec2 A=max(clamp(1.-vec2(TY,TC)/(n*k),0.,1.)*smoothstep(1.,1.5,k),s); float hy=dot(h,Y); o=vec4(clamp(mix(hy,F,A.x)+mix(h-hy,R-F,A.y),0.,1.),1);
+}`;
 const UPSCALE = HEAD + `
 vec4 cr(float f){ float a=f*f,b=a*f; return .5*vec4(-b+2.*a-f,3.*b-5.*a+2.,-3.*b+4.*a+f,b-a); }
 void main(){
@@ -100,14 +117,12 @@ class Engine{
     gl.bindVertexArray(gl.createVertexArray());
     this.src=this.tex(); this.a=this.target(); this.b=this.target();
   }
-  prog(fs){
-    const gl=this.gl,p=gl.createProgram();
-    for(const [k,s] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){
-      const h=gl.createShader(k); gl.shaderSource(h,s); gl.compileShader(h);
-      if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)||MESGUL);
-      gl.attachShader(p,h);
-    }
-    gl.linkProgram(p);
+  // hazirla: derlemeyi başlatır, sonucunu beklemez; ilk kullanan bekler
+  prog(fs,hazirla){
+    const gl=this.gl,Z=this.hz||=new Map(); let q=Z.get(fs);
+    if(!q){ q={p:gl.createProgram(),h:[]}; for(const [k,s] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){ const h=gl.createShader(k); gl.shaderSource(h,s); gl.compileShader(h); gl.attachShader(q.p,h); q.h.push(h); } gl.linkProgram(q.p); Z.set(fs,q); }
+    if(hazirla) return; Z.delete(fs); const p=q.p;
+    for(const h of q.h) if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)||MESGUL);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)||MESGUL);
     const cache={}; return {p,u:n=>n in cache?cache[n]:cache[n]=gl.getUniformLocation(p,n)};
   }
@@ -118,10 +133,10 @@ class Engine{
     return t;
   }
   target(){ return {t:this.tex(),fb:this.gl.createFramebuffer(),w:0,h:0}; }
-  size(T,w,h){
-    if(T.w===w&&T.h===h) return; const gl=this.gl;
+  size(T,w,h,b=0){ // b: renk derinliği. 0: 8, 1: 10, 2: 16 bit
+    if(T.w===w&&T.h===h&&T.b===b) return; const gl=this.gl; T.b=b;
     gl.bindTexture(gl.TEXTURE_2D,T.t);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texImage2D(gl.TEXTURE_2D,0,[gl.RGBA8,gl.RGB10_A2,gl.RGBA16F][b],w,h,0,gl.RGBA,[gl.UNSIGNED_BYTE,gl.UNSIGNED_INT_2_10_10_10_REV,gl.HALF_FLOAT][b],null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,T.t,0);
     T.w=w;T.h=h;
@@ -133,16 +148,25 @@ class Engine{
     if(gl.drawingBufferWidth!==W||gl.drawingBufferHeight!==H) throw new Error("Bu boyut cihazına ağır geldi. Büyütmeyi düşür.");
     gl.bindTexture(gl.TEXTURE_2D,this.src);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
-    this.size(this.a,w,h);
+    const kum=levels.kum&&this.kumlu(w,h),sg=levels[3]; this.size(this.a,w,h,kum?1:0);
     const up=W!==w||H!==h; if(up) this.size(this.b,W,H); else this.size(this.b,1,1);
-    const L=[{p:this.p.d,i:this.src,fb:this.a.fb,iw:w,ih:h,w,h,u:{s:Math.max(set.noise,(set.lt||0)*.6),sg:levels[3]}}];
+    const L=kum?this.kumsuz(w,h,set,levels.kum):[{p:this.p.d,i:this.src,fb:this.a.fb,iw:w,ih:h,w,h,u:{s:Math.max(set.noise,levels.temiz?0:(set.lt||0)*.6),sg}}];
     if(up) L.push({p:this.p.u,i:this.a.t,fb:this.b.fb,iw:w,ih:h,w:W,h:H,u:{}});
     const fx=set.art||set.gr||set.rk; if(fx) this.p.x||=this.prog(FINISH); // efekt yoksa hafif sürüm çalışır
-    L.push({p:fx?this.p.x:this.p.f,i:up?this.b.t:this.a.t,fb:null,iw:W,ih:H,w:W,h:H,u:{s:set.sharp,col:set.color,sc:W/w,sg:levels[3],br:set.br,ct:set.ct,sa:set.sa,te:set.te,vi:set.vi,lt:set.lt||0,art:set.art||0,gr:set.gr||0,...(fx?{rkv:set.rk?1:0}:{})},rk:set.rk,mip:set.lt>0||set.art>0,lv:levels.slice(0,3),vr:set.vr||[0,0,1,1]});
+    L.push({p:fx?this.p.x:this.p.f,i:up?this.b.t:this.a.t,fb:null,iw:W,ih:H,w:W,h:H,u:{s:set.sharp,col:set.color,sc:W/w,sg:kum?Math.max(sg,levels.kum[0].sy[1]*.5):sg,br:set.br,ct:set.ct,sa:set.sa,te:set.te,vi:set.vi,lt:set.lt||0,art:set.art||0,gr:set.gr||0,...(fx?{rkv:set.rk?1:0}:{})},rk:set.rk,mip:set.lt>0||set.art>0,lv:levels.slice(0,3),vr:set.vr||[0,0,1,1]});
     return L;
   }
+  // Kum temizliğinin küçük boyları 16 bit ister; veremeyen ekran kartında eski temizlik çalışır
+  kumlu(w,h){ const gl=this.gl; this.p16??=!!(gl.getExtension("EXT_color_buffer_float")||gl.getExtension("EXT_color_buffer_half_float")); if(!this.p16||Math.min(w,h)<32) return false;
+    this.p.k||=this.prog(KUCULT); this.p.n||=this.prog(KUM); return true; }
+  kumsuz(w,h,set,kum){
+    const T=this.boy||=[1,2,3].map(()=>[this.target(),this.target()]),B=[[w,h]],L=[]; for(let i=0;i<3;i++) B.push(B[i].map(v=>Math.ceil(v/2)));
+    for(let i=1;i<4;i++){ const [a,b]=B[i]; for(const t of T[i-1]) this.size(t,a,b,2); L.push({p:this.p.k,i:i>1?T[i-2][0].t:this.src,fb:T[i-1][0].fb,iw:B[i-1][0],ih:B[i-1][1],w:a,h:b,u:{}}); }
+    for(let i=3;i>=0;i--){ const [a,b]=B[i]; L.push({p:this.p.n,i:i?T[i-1][0].t:this.src,i2:i<3?T[i][1]:T[0][1],fb:i?T[i-1][1].fb:this.a.fb,iw:a,ih:b,w:a,h:b,vec:kum[i],u:{ust:i===3?1:0,son:i?0:1,s:Math.min(1,set.noise),lt:set.lt||0,br:set.br,ct:set.ct}}); }
+    return L; }
   bind(q){
     const gl=this.gl; gl.useProgram(q.p.p); gl.bindFramebuffer(gl.FRAMEBUFFER,q.fb); gl.viewport(0,0,q.w,q.h);
+    if(q.i2){ gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,q.i2.t); gl.uniform1i(q.p.u("d"),1); gl.activeTexture(gl.TEXTURE0); gl.uniform2f(q.p.u("dS"),q.i2.w,q.i2.h); for(const k in q.vec) gl.uniform1fv(q.p.u(k),q.vec[k]); }
     gl.bindTexture(gl.TEXTURE_2D,q.i); if(q.mip&&!q.made){ gl.generateMipmap(gl.TEXTURE_2D); q.made=true; }
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,q.mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
     gl.uniform2f(q.p.u("inS"),q.iw,q.ih); gl.uniform2f(q.p.u("outS"),q.w,q.h);
@@ -204,6 +228,30 @@ function grain(source,w,h){
   return Math.min(.08,m/2/(.6745*6)/255);
 }
 
+// Kumun ayrıntılı ölçüsü: her boyda (1, 1/2, 1/4, 1/8) ve 5 parlaklıkta parlaklık ve renk sapması. Dokulu yer kum sanılmasın diye en düz parçalara bakılır.
+function kumOlc(source,w,h){
+  const N=128,n=3,[c,x]=(()=>{ const c=document.createElement("canvas"); c.width=c.height=N*n; return [c,c.getContext("2d",{willReadFrequently:source instanceof ImageBitmap})]; })(); if(Math.min(w,h)<N) return null; // ekran kartındaki tuvalden yalnız parçalar geri okunur
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++) x.drawImage(source,Math.round((w-N)*(i+.5)/n),Math.round((h-N)*(j+.5)/n),N,N,i*N,j*N,N,N);
+  let S=N; const d=x.getImageData(0,0,N*n,N*n).data,P=[]; for(let t=0;t<n*n;t++){ const q=[0,1,2].map(()=>new Float32Array(N*N)); for(let y=0,k=0;y<N;y++) for(let i=((t/n|0)*N+y)*N*n*4+t%n*N*4,e=i+N*4;i<e;i+=4,k++){ const Y=d[i]*.299+d[i+1]*.587+d[i+2]*.114; q[0][k]=Y; q[1][k]=(d[i]-Y); q[2][k]=(d[i+2]-Y); } P.push(q); }
+  const out=[]; for(let l=0;l<3;l++){
+    const by=[[],[],[],[],[]],bc=[[],[],[],[],[]];
+    for(const q of P) for(let b=0;b+8<=S;b+=8) for(let a=0;a+8<=S;a+=8){ let m=0; const s=[0,0,0]; for(let y=Math.max(1,b);y<Math.min(S-1,b+8);y++) for(let i=y*S+Math.max(1,a),e=y*S+Math.min(S-1,a+8);i<e;i++){ m+=q[0][i];
+          for(let j=0;j<3;j++){ const L=q[j]; s[j]+=Math.abs(4*L[i]-2*(L[i-1]+L[i+1]+L[i-S]+L[i+S])+L[i-S-1]+L[i-S+1]+L[i+S-1]+L[i+S+1]); } }
+        const k=(Math.min(S-1,b+8)-Math.max(1,b))*(Math.min(S-1,a+8)-Math.max(1,a)); m/=k; if(m<1.5||m>250) continue; const z=Math.round(Math.sqrt(m/255)*4),f=1.2533/6/k/255; by[z].push(s[0]*f); bc[z].push(Math.sqrt((s[1]*s[1]+s[2]*s[2]))*f); }
+    const orta=L=>{ const v=L.map(b=>{ if(b.length<5) return null; b.sort((p,q)=>p-q); const a=b[b.length*.1|0]; return a*1.2*clamp((a/(b[b.length>>1]+1e-9)-.2)/.25,0,1); }); for(let i=3;i>=0;i--) if(v[i]!=null&&v[i+1]!=null) v[i]=Math.min(v[i],v[i+1]*2+.0027); /* kum her parlaklıkta yakındır, yalnız karanlıkta çıkan yüksek değer dokudur */ for(let i=0;i<5;i++) if(v[i]==null){ let e=null; for(let r=1;r<5&&e==null;r++) e=v[i-r]??v[i+r]; v[i]=e??0; } return v; }; // boş kalan parlaklık en yakınınkini alır
+    out.push({sy:orta(by),sc:orta(bc)});
+    S/=2; for(const q of P) for(let j=0;j<3;j++){ const a=q[j],b=new Float32Array(S*S); for(let y=0;y<S;y++) for(let i=0;i<S;i++){ const k=(y*2*S+i)*2; b[y*S+i]=(a[k]+a[k+1]+a[k+S*2]+a[k+S*2+1])/4; } q[j]=b; } }
+  for(const l of [1,0]) for(const k of ["sy","sc"]) out[l][k]=out[l][k].map((v,i)=>Math.max(v,out[l+1][k][i]*1.6)); // telefon kumu kendi yumuşatınca lekeye döner: ince boyda az ölçülür, iri boydan anlaşılır
+  const T=l=>l.reduce((a,b)=>a+b,0),r=T(out[0].sc)/(T(out[0].sy)+1e-9),g=r<.03?1:clamp((r-.17)/.1,0,1); for(const o of out) o.sy=o.sy.map(v=>v*g); // kum renkte de oynar (oran .28 üstü), yaprak ve kumaş dokusu yalnız parlaklıkta; siyah beyazda oran bakılmaz
+  out.push({sy:out[2].sy.map(v=>v*.55),sc:out[2].sc.map(v=>v*.55)}); return out;
+}
+// Işık açılıyorsa kumu ölçer; açılınca görünecek kum yoksa fotoğrafa hiç dokunulmaz
+function kumBak(S,w,h,set,lv){
+  if(!(set.lt>0||set.br>.02)) return lv; const k=lv.olcu===undefined?lv.olcu=kumOlc(S,w,h):lv.olcu,o=[...lv]; if(!k) return o;
+  const kat=L=>{ const T=L=>{ const G=Math.min(Math.max(L,.012)**(-(set.lt||0)*.95),12); return (L*G/(1+L*(G-1)))**Math.exp(-set.br*.8); }; return (T(L*1.05+.004)-T(L))/(L*.05+.004); };
+  if([0,1,2,3,4].some(i=>k[0].sy[i]*kat((i/4)**2+.004)>.006||k[0].sc[i]*kat((i/4)**2+.004)>.004||k[2].sc[i]*kat((i/4)**2+.004)>.003)) o.kum=k; else o.temiz=true; return o;
+}
+
 /* ---------- Dosyalar ---------- */
 // Açılmış son fotoğraf bellekte durur, her ayarda dosyayı yeniden çözmek gerekmez
 let open1={}; const hold=(it,bmp,base)=>{ if(open1.bmp&&open1.bmp!==bmp) open1.bmp.close(); open1={it,bmp,base}; };
@@ -216,7 +264,7 @@ function full(it){
   return new Promise((ok,no)=>{ (it.wait1||=[]).push([ok,no]); it.rush=true; if(it.state!=="run"){ clearTimeout(it.timer); enqueue(it); } else render(it); });
 }
 const settle1=(it,e)=>{ const l=it.wait1||[]; it.wait1=[]; it.rush=false; for(const [ok,no] of l) e?no(e):ok(it); };
-const items=[]; let cur=null, chain=YUKLU;
+const items=[]; let cur=null, chain=YUKLU, soyNo=0; // soy: aynı fotoğraftan çıkan kopyalar aynı soyu taşır
 const LOOK={br:0,ct:0,sa:0,te:0,vi:0,lt:0};
 const START={sharp:0,noise:0,color:0,scale:1,fmt:"auto",q:.95,ai:false,aik:.85,eye:0,face:"none",bg:"none",bgc:"#ffffff",clr:0,kb:0,stab:false,skin:0,teeth:0,gl:0,lip:0,lipc:"#b5283c",red:false,art:0,gr:0,mb:0,rk:0,...LOOK},defaults={...START};
 const PRESETS={"Yok":{},"Canlı":{ct:.2,sa:.35},"Sıcak":{te:.45,sa:.1,br:.05},"Soğuk":{te:-.45,ct:.1},
@@ -225,22 +273,22 @@ const newText=()=>({t:"",size:.08,pos:"bottom",col:"#ffffff"});
 const touch=matchMedia("(pointer:coarse)").matches;
 const PHOTO_MAX=touch?12.6e6:32e6, VIDEO_SIDE=1920;
 const isVideo=f=>f.type.startsWith("video/")||/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(f.name);
-const isPhoto=f=>f.type.startsWith("image/")||/\.(jpe?g|png|webp|bmp|gif|avif|hei[cf])$/i.test(f.name);
+const isPhoto=f=>f.type.startsWith("image/")||/\.(jpe?g|png|webp|bmp|gif|avif|hei[cf])$/i.test(f.name)||(!f.type&&!/\.\w+$/.test(f.name));
 
-const KALAN=["ikirenk","minyatur","polaroid","dijital","pus","ayna","vesika","urun"]; // sonuçtan sonra da açık kalan araçlar
+const KALAN=["ikirenk","minyatur","polaroid","dijital","pus","ayna","vesika","urun","onar"]; // sonuçtan sonra da açık kalan araçlar
 function kokten(){ const i=cur,t=tool; if(i?.koken&&i.alet===t&&items.includes(i.koken)&&!degisti(i)&&plain(i.geo)){ select(i.koken); tool=t; toolView(); } }
 let opening=YUKLU;
 function addFiles(list,set,more){
   const files=[...list].filter(f=>isVideo(f)||isPhoto(f));
   if(!files.length){ if(list.length) alert("Yalnızca fotoğraf ve video dosyaları açılabilir."); return; }
-  const {isci=more?.sonuc&&jobbing?job.it:null,...ek}=more||{},gizli=isci&&(cur!==isci||$("work").hidden||!!crop||!!brushing); // kişi başka yere geçtiyse sonuç onu yerinden almaz
+  const {isci=more?.sonuc&&jobbing?job.it:null,...ek}=more||{},stu=!!document.querySelector(".studio"),gizli=isci&&(cur!==isci||$("work").hidden||!!crop||!!brushing)||!!isci&&(stu||!!document.querySelector("dialog[open]")); // kişi başka yere geçtiyse sonuç onu yerinden almaz
   const first=files.map(f=>{
-    const it={ornek:!!(more?.made&&!more.sid&&(isci||cur)?.ornek),file:f,video:isVideo(f),url:URL.createObjectURL(f),set:{...defaults,...set},geo:newGeo(),text:newText(),deco:{frame:"none",st:[]},mark:{kind:"pixel",s:[]},wipe:[],wipes:new Map(),speed:1,mute:false,state:"wait",p:0,ver:0,...ek};
+    const it={ornek:!!(more?.made&&!more.sid&&(isci||cur)?.ornek),file:f,video:isVideo(f),url:URL.createObjectURL(f),set:{...defaults,...set},geo:newGeo(),text:newText(),deco:{frame:"none",st:[]},mark:{kind:"pixel",s:[]},wipe:[],wipes:new Map(),speed:1,mute:false,state:"wait",p:0,ver:0,soy:isci?.soy&&!ek.toplu?isci.soy:YBEN+"-"+soyNo++,giz:isci?jobbing&&job.it===isci?job.giz:gizIz(isci):"",...ek};
     it.hist=[snap(it)]; it.hi=0; if(it.sid) it.kayit=it.hist[0]; items.push(it); yarimSor(); return it;
   })[0];
   if(!gizli){ const ilk=$("work").hidden; $("home").hidden=true; $("work").hidden=false; scrollTo(0,0); if(ilk) odak(document.querySelector("[name=tab]:checked")); }
   for(const it of items) if(it.state==="wait"&&!it.queued){ it.queued=true; if(it.video) opening=opening.then(()=>openVideo(it)); else enqueue(it); }
-  if(gizli){ grid(); toast(first.tip||"Sonuç hazır.","Aç",()=>{ document.querySelectorAll("dialog[open]").forEach(d=>d.close()); $("home").hidden=true; $("work").hidden=false; select(first); }); } else { const t=more?.sonuc&&isci&&KALAN.includes(tool)&&job.arac===tool&&!first.video?tool:null; select(first); if(t){ first.koken=isci; first.alet=tool=t; toolView(); } }
+  if(gizli){ grid(); strip(); if(stu) toast("Sonuç hazır. Stüdyo'dan çıkınca fotoğrafların arasında bulursun."); else toast(first.tip||"Sonuç hazır.","Aç",()=>{ document.querySelectorAll("dialog[open]").forEach(d=>d.close()); $("home").hidden=true; $("work").hidden=false; select(first); }); } else { const t=more?.sonuc&&isci&&KALAN.includes(tool)&&job.arac===tool&&!first.video?tool:null; select(first); if(t){ first.koken=isci; first.alet=tool=t; toolView(); } }
   return first;
 }
 
@@ -287,8 +335,8 @@ function outSize(it,limitPx,side){
 
 // Sonucun üstüne yazıyı basar
 const EMOJI='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-const decoOf=it=>JSON.parse(JSON.stringify({...it.text,frame:it.deco.frame,st:it.deco.st,wm:it.deco.wm||""}));
-const hasDeco=d=>!!(d.t.trim()||d.st.length||d.frame!=="none"||(d.wm||"").trim());
+const decoOf=it=>JSON.parse(JSON.stringify({...it.text,frame:it.deco.frame,st:it.deco.st,wm:it.deco.wm||"",zy:it.zy}));
+const hasDeco=d=>!!(d.t.trim()||d.st.length||d.frame!=="none"||(d.wm||"").trim()||d.zy?.some(q=>q.t.trim()));
 function drawFrame(x,W,H,f){
   if(f==="none") return; const m=Math.min(W,H),e=m*.045;
   x.fillStyle=x.strokeStyle=f==="black"?"#111":"#fff";
@@ -297,12 +345,12 @@ function drawFrame(x,W,H,f){
   if(f==="round") x.roundRect(e*.5,e*.5,W-e,H-e,m*.08); else x.rect(e,e,W-2*e,H-e-b);
   x.fill("evenodd");
 }
-function stamp(src,W,H,tx,c=document.createElement("canvas")){
+function stamp(src,W,H,tx,c=document.createElement("canvas"),an=0){ // an: karenin videodaki saniyesi, zamanlı yazılar buna bakar
   if(c.width!==W||c.height!==H){c.width=W;c.height=H}
   const x=c.getContext("2d"); x.drawImage(src,0,0,W,H);
   if((tx.wm||"").trim()) AracFoto.watermark(x,W,H,tx.wm.trim()); drawFrame(x,W,H,tx.frame); x.textAlign="center"; x.textBaseline="middle"; x.fillStyle="#000";
   for(const q of tx.st){ x.font=`${q.s*Math.min(W,H)}px ${EMOJI}`; x.fillText(q.e,q.x*W,q.y*H); }
-  const t=tx.t.trim(); if(!t) return c;
+  const t=tx.t.trim(); if(!t){ if(tx.zy) AracVideo2.yazilar(x,W,H,tx.zy,an); return c; }
   let px=tx.size*Math.min(W,H),lines; for(;;px*=.92){ lines=[]; x.font=`700 ${px}px Bahnschrift,"Segoe UI",system-ui,sans-serif`; // sığmayan uzun yazı küçülür, kesilmez
     let l=""; for(const w of t.split(/\s+/)){ const n=l?l+" "+w:w; if(l&&x.measureText(n).width>W*.9){lines.push(l);l=w}else l=n } lines.push(l);
     if(px<7||(lines.length*px*1.18<=H-Math.min(W,H)*.1&&lines.every(q=>x.measureText(q).width<=W*.94))) break; }
@@ -310,7 +358,7 @@ function stamp(src,W,H,tx,c=document.createElement("canvas")){
   let y=(tx.pos==="top"?pad:tx.pos==="mid"?(H-all)/2:H-pad-all)+lh/2;
   x.textAlign="center"; x.textBaseline="middle"; x.lineJoin="round"; x.lineWidth=px*.12;
   x.strokeStyle=tx.col==="#111111"?"rgba(255,255,255,.75)":"rgba(0,0,0,.6)"; x.fillStyle=tx.col;
-  for(const q of lines){ x.strokeText(q,W/2,y,W*.94); x.fillText(q,W/2,y,W*.94); y+=lh; }
+  for(const q of lines){ x.strokeText(q,W/2,y,W*.94); x.fillText(q,W/2,y,W*.94); y+=lh; } if(tx.zy) AracVideo2.yazilar(x,W,H,tx.zy,an,{pos:tx.pos,h:all});
   return c;
 }
 // Nesne silme: birlikte boyanan çizgiler tek bir yama üretir. Yamalar saklanır, ayar değişince yeniden hesaplanmaz.
@@ -320,23 +368,30 @@ function wiped(it,src,w,h){ // hazır yamaları görüntüye uygular
   if(!it.wipe.length||!it.wipes.has(wipeKey(it,0))) return src; const [c,x]=newCanvas(w,h); x.drawImage(src,0,0,w,h);
   for(let i=0;i<it.wipe.length;i++){ const q=it.wipes.get(wipeKey(it,i)); if(!q) break; x.drawImage(q.c,q.x*w,q.y*h,q.w*w,q.h*h); } return c;
 }
+const SILME_GENIS=230; // modelin 512'lik karesinde bundan geniş silmede dolgu büyütülür ve yumuşar, dokusu fotoğraftan gelir (doku.js); küçükte modelin sonucu olduğu gibi kalır
+async function dokula(c,x,y,w,h,kaba,hole,soft){ // yamayı fotoğrafın tam boyunda verir; veremezse null
+  try{ const X=Math.round(x),Y=Math.round(y),W=Math.min(c.width-X,Math.round(w)),H=Math.min(c.height-Y,Math.round(h)),[k,kx]=newCanvas(W,H); kx.drawImage(c,X,Y,W,H,0,0,W,H); /* JPG tuval değil resim olarak gelir */ const d=kx.getImageData(0,0,W,H).data; k.width=k.height=1; for(let i=3;i<d.length;i+=4) if(d[i]<250) return null; // saydam yeri olan fotoğraf
+    const r=await AI.texture(d,W,H,kaba,hole,soft,512); if(!r) return null; const [o,q]=newCanvas(r.w,r.h); q.putImageData(new ImageData(r.d,r.w,r.h),0,0); return {c:o,x:X+r.x,y:Y+r.y,w:r.w,h:r.h}; }
+  catch(e){ console.warn("Doku eklenemedi:",e.message); return null; }
+}
 async function wipe(it,src,w,h,alive){
   if(!it.wipe.length) return src; const N=512,M=Math.max(w,h); let c=null,x;
   for(let i=0;i<it.wipe.length;i++){
     const key=wipeKey(it,i); if(it.wipes.has(key)) continue; if(!alive()) return null;
     if(it===cur) $("msg").textContent="Seçtiğin yer siliniyor"; c=wiped({...it,wipe:it.wipe.slice(0,i)},src,w,h);
     const Q=it.wipe[i].s.map(s=>({R:s.r*M,P:s.p.map(q=>[q[0]*w,q[1]*h])})),edge=(j,g)=>g(...Q.map(({R,P})=>g(...P.map(q=>q[j]))+(g===Math.min?-R:R))),l=edge(0,Math.min),t=edge(1,Math.min),bw=edge(0,Math.max)-l,bh=edge(1,Math.max)-t;
-    const side=Math.max(Math.max(bw,bh)*2.2,Math.min(N,M)),rw=Math.min(side,w),rh=Math.min(side,h),rx=clamp(l+bw/2-rw/2,0,w-rw),ry=clamp(t+bh/2-rh/2,0,h-rh);
+    const side=Math.max(Math.max(bw,bh)*2.2,Math.min(N,M)),rw=Math.min(side,w),rh=Math.min(side,h),rx=clamp(l+bw/2-rw/2,0,w-rw),ry=clamp(t+bh/2-rh/2,0,h-rh),genis=Math.max(bw,bh)*N/Math.max(rw,rh)>SILME_GENIS;
     const [a,ax]=newCanvas(N,N); ax.drawImage(c,rx,ry,rw,rh,0,0,N,N);
     const draw=grow=>{ const [m,y]=newCanvas(N,N); y.lineCap=y.lineJoin="round"; y.setTransform(N/rw,0,0,N/rh,-rx*N/rw,-ry*N/rh); for(const {R,P} of Q){ y.lineWidth=R*2+grow*2*Math.max(rw,rh)/N; y.beginPath(); P.forEach((q,n)=>n?y.lineTo(...q):y.moveTo(...q)); if(P.length===1) y.lineTo(P[0][0]+.1,P[0][1]); if(ringed(P,R)){ y.closePath(); y.fill(); } y.stroke(); } const d=y.getImageData(0,0,N,N).data,o=new Float32Array(N*N); for(let k=0;k<o.length;k++) o[k]=d[k*4+3]>127?1:0; return o; };
-    const out=await AI.erase(a,draw(8)),soft=AI.box(AI.box(draw(4),N,N,2),N,N,2),ox=out.getContext("2d"),id=ox.getImageData(0,0,N,N); for(let k=0;k<soft.length;k++) id.data[k*4+3]=Math.min(1,soft[k])*255; ox.putImageData(id,0,0);
-    it.wipes.set(key,{c:out,x:rx/w,y:ry/h,w:rw/w,h:rh/h}); if(it.wipes.size>40){ const use=new Set(it.wipe.map((_,n)=>wipeKey(it,n))); for(const k of it.wipes.keys()) if(!use.has(k)){ it.wipes.delete(k); break; } }
+    const hole=draw(8),out=await AI.erase(a,hole),soft=AI.box(AI.box(draw(4),N,N,2),N,N,2),ox=out.getContext("2d"),id=ox.getImageData(0,0,N,N); for(let k=0;k<soft.length;k++) id.data[k*4+3]=Math.min(1,soft[k])*255; ox.putImageData(id,0,0);
+    const Y=genis&&await dokula(c,rx,ry,rw,rh,id.data,hole,soft);
+    it.wipes.set(key,Y?{c:Y.c,x:Y.x/w,y:Y.y/h,w:Y.w/w,h:Y.h/h}:{c:out,x:rx/w,y:ry/h,w:rw/w,h:rh/h}); const use=new Set(it.wipe.map((_,n)=>wipeKey(it,n))); let yer=0; for(const q of it.wipes.values()) yer+=q.c.width*q.c.height; for(const [k,q] of it.wipes){ if(it.wipes.size<=40&&yer<=24e6) break; if(!use.has(k)){ it.wipes.delete(k); yer-=q.c.width*q.c.height; } }
   }
   return wiped(it,src,w,h);
 }
 // Dosyayı istenen KB sınırına indirir: önce kalite, yetmezse boyut düşer
 async function encode(it,c,W,H,type,set){
-  const lim=set.kb*1024; if(lim&&type==="image/png") type=set.bg==="clear"?"image/webp":"image/jpeg";
+  const lim=set.kb*1024&&set.kb*1024-240; /* tarih ve baskı ölçüsüne pay */ if(lim&&type==="image/png") type=set.bg==="clear"?"image/webp":"image/jpeg";
   const go=(c,q)=>new Promise(r=>c.toBlob(r,type,q)); let b=await go(c,set.q); if(!lim||!b||b.size<=lim) return [b,W,H];
   if(b.type==="image/png") throw new Error("Tarayıcın saydam fotoğrafı küçültemiyor. KB sınırını kaldır ya da düz renkli arka plan seç.");
   for(let n=0;n<10;n++){ let best=null,lo=.45,hi=set.q,low=await go(c,lo);
@@ -344,8 +399,28 @@ async function encode(it,c,W,H,type,set){
     const k=clamp(Math.sqrt(lim/low.size)*.97,.3,.9),[d,x]=newCanvas(W*k,H*k); x.drawImage(c,0,0,d.width,d.height); c=d; W=d.width; H=d.height; if(Math.max(W,H)<48) break; }
   throw new Error("Bu fotoğraf bu kadar küçültülemiyor. Daha yüksek bir KB sınırı yaz.");
 }
-// Baskı boyutu doğru çıksın diye JPG başlığına çözünürlüğü yazar
-async function withDpi(b,n){ if(!n||b.type!=="image/jpeg") return b; const a=new Uint8Array(await b.arrayBuffer()); if(a[2]!==255||a[3]!==224) return b; a[13]=1; a[14]=a[16]=n>>8; a[15]=a[17]=n&255; return new Blob([a],{type:b.type}); }
+// Tarayıcının açamadığı iPhone fotoğrafını (HEIC) cihazın kendi çözücüsü açar; heic.js yalnız o zaman yüklenir
+const YARIM="Bu fotoğraf yarım inmiş, açılamadı. Yeniden indir ya da gönder."; async function resimAc(f,enCok,kenar){ try{ return await createImageBitmap(f); }catch(e){ const b=new Uint8Array(await f.slice(0,64).arrayBuffer().catch(()=>new ArrayBuffer(0))),s=String.fromCharCode(...b),de=m=>Object.assign(new Error(m),{sade:true});
+  if(!f.size) throw de("Bu dosya boş, içinde fotoğraf yok. Yarım inmiş olabilir, yeniden indir ya da gönder.");
+  if(s.slice(4,8)==="ftyp"&&/hei[cxms]|hev[cx]|mif1|msf1|avi[fs]/.test(s.slice(8))){ const M=await import("./heic.js").catch(()=>{ throw de("iPhone fotoğrafını açan parça yüklenemedi. İnternete bağlanıp tekrar dene."); }); try{ const q=await M.ac(f,enCok,kenar); return Object.assign(q.bmp,{heic:true,kucuk:q.kucuk,exif:q.exif}); }catch(h){ console.warn("heic",h); throw de(h.message); } }
+  if(b[0]===255&&b[1]===216&&f.size>4){ const son=new Uint8Array(await f.slice(-4096).arrayBuffer()); let var1=false; for(let i=0;i<son.length-1;i++) if(son[i]===255&&son[i+1]===217) var1=true; if(!var1){ const m=await createImageBitmap(new Blob([f,new Uint8Array([255,217])],{type:"image/jpeg"})).catch(()=>null); if(m) return Object.assign(m,{yarim:true}); throw de(YARIM); } }
+  if(s.slice(1,4)==="PNG"&&!String.fromCharCode(...new Uint8Array(await f.slice(-4096).arrayBuffer())).includes("IEND")) throw de(YARIM);
+  throw e; } }
+// Dosyanın gerçek türü, çekim tarihi, baskı ölçüsü. Konum bilgisi hiç okunmaz.
+async function kunyeAl(it,bmp){ try{ const k=await AracMedya.kunye(it.file),t=bmp.exif?AracMedya.exifTarih(bmp.exif):k.tarih; if(it.tarih===undefined) it.tarih=t; if(it.dpi===undefined&&k.dpi>=150) it.dpi=k.dpi; /* 72 ve 96 ekran içindir, baskı ölçüsü sayılmaz */
+  if(k.tur&&it.file.type!==k.tur) it.file=new File([it.file],it.file.name,{type:k.tur,lastModified:it.file.lastModified}); /* uzantısı yanlış dosya */
+  if(bmp.yarim) it.say={m:"Bu fotoğraf yarım inmiş, alt kısmı eksik olabilir."}; else if(k.hareket&&!it.made) it.say={m:"Hareketli resim. Yalnızca ilk karesi açıldı."}; }catch(e){ console.warn("künye",e); } }
+// Fotoğrafı ayrı işçide açar: çözme, küçültme, küçük resim ve ışık ölçümü ekranı dondurmaz. Aşağıdaki işlevlerin kendisi işçiye verilir, sonuç aynıdır.
+// İşçi yoksa ya da açamazsa null döner, eski yol çalışır ve hatayı o söyler.
+let acW=null,acSon=0,acNo=0; const acKod=()=>`const clamp=${clamp},newGeo=${newGeo},document={createElement:()=>new OffscreenCanvas(1,1)};${matrix};${place};${measure};${grain};
+onmessage=async({data:q})=>{ let b,o={no:q.no}; try{ b=await createImageBitmap(q.f); const k=Math.min(1,q.enc/Math.max(b.width,b.height),Math.sqrt(q.alan/(b.width*b.height))); o.kucuk=k<1;
+  if(k<1){ const s=await createImageBitmap(b,{resizeWidth:Math.max(1,b.width*k|0),resizeHeight:Math.max(1,b.height*k|0),resizeQuality:"high"}); b.close(); b=s; }
+  if(q.jpg){ const u=c=>Math.max(c.width,c.height),s=place(b,b.width,b.height,newGeo(),undefined,Math.min(1,1400/u(b))),t=place(s,s.width,s.height,newGeo(),undefined,Math.min(1,200/u(s))),m=q.pv<u(s)?place(s,s.width,s.height,newGeo(),undefined,q.pv/u(s)):s;
+    o.t=new FileReaderSync().readAsDataURL(await t.convertToBlob({type:"image/jpeg",quality:.7})); o.lv=measure(m,m.width,m.height); o.s=s.transferToImageBitmap(); }
+  o.b=b; postMessage(o,[o.b,...(o.s?[o.s]:[])]); }catch(e){ b?.close(); postMessage({no:q.no,hata:String(e)}); } };`;
+const isciAc=(f,enc,alan)=>new Promise(son=>{ clearTimeout(acSon); const no=++acNo,bit=(o,oldur)=>{ clearTimeout(sure); acSon=setTimeout(()=>{ acW?.terminate(); acW=null; },20000); if(oldur){ acW?.terminate(); acW=null; } son(o); }; let sure=0;
+  try{ if(typeof OffscreenCanvas==="undefined") return son(null); if(!acW){ const u=URL.createObjectURL(new Blob([acKod()],{type:"text/javascript"})); acW=new Worker(u); setTimeout(()=>URL.revokeObjectURL(u),5000); }
+    sure=setTimeout(()=>bit(null,true),20000); acW.onerror=e=>{ e.preventDefault?.(); bit(null,true); }; acW.onmessage=({data:o})=>{ if(o.no!==no) return void [o.b,o.s].forEach(m=>m?.close()); bit(o.hata?null:o); }; acW.postMessage({no,f,enc,alan,pv:PV,jpg:/jpe?g|bmp/i.test(f.type||f.name)}); }catch(e){ console.warn("işçi",e); bit(null,true); } });
 function enqueue(it){
   const v=++it.ver; it.state="wait"; it.p=0; render(it);
   chain=chain.then(async()=>{
@@ -354,40 +429,44 @@ function enqueue(it){
     let bmp;
     try{
       const e=getEngine();
-      let base; const ready=open1.it===it; if(ready){ bmp=open1.bmp; base=open1.base; it.w=bmp.width; it.h=bmp.height; } else {
-      try{ bmp=await createImageBitmap(it.file); }
-      catch{ throw new Error(/\.hei[cf]$/i.test(it.file.name)?"Tarayıcı HEIC dosyasını açamıyor. Fotoğrafı JPG olarak kaydedip tekrar dene.":"Bu dosya açılamadı. Bozuk olabilir ya da bu tarayıcı biçimini tanımıyor. Başka bir fotoğraf seç."); }
+      let base,hz=null; const ready=open1.it===it; if(ready){ bmp=open1.bmp; base=open1.base; it.w=bmp.width; it.h=bmp.height; } else {
+      const alan=(touch?PHOTO_MAX:33e6); hz=it.still?null:await isciAc(it.file,e.max,alan); let heic=false; if(hz){ bmp=hz.b; it.shrunk=hz.kucuk; const tur=it.file.type; await kunyeAl(it,bmp); if(it.file.type!==tur){ hz.s?.close(); hz.s=hz.t=null; } } else {
+      try{ bmp=await resimAc(it.file,touch?PHOTO_MAX:33e6,e.max); }
+      catch(h){ throw h.sade?h:new Error("Bu dosya açılamadı. Bozuk olabilir ya da bu tarayıcı biçimini tanımıyor. Başka bir fotoğraf seç."); }
+      heic=!!bmp.heic; const ufak=!!bmp.kucuk; if(!it.still) await kunyeAl(it,bmp);
       // Belleğe sığmayacak kadar büyük fotoğrafı baştan küçült
-      const k=Math.min(1,e.max/Math.max(bmp.width,bmp.height),Math.sqrt((touch?PHOTO_MAX:33e6)/(bmp.width*bmp.height)));
-      it.shrunk=k<1;
-      if(k<1){ const s=await createImageBitmap(bmp,{resizeWidth:Math.max(1,bmp.width*k|0),resizeHeight:Math.max(1,bmp.height*k|0),resizeQuality:"high"}); bmp.close(); bmp=s; }
+      const k=Math.min(1,e.max/Math.max(bmp.width,bmp.height),Math.sqrt(alan/(bmp.width*bmp.height)));
+      it.shrunk=k<1||ufak;
+      if(k<1){ const s=await createImageBitmap(bmp,{resizeWidth:Math.max(1,bmp.width*k|0),resizeHeight:Math.max(1,bmp.height*k|0),resizeQuality:"high"}); bmp.close(); bmp=s; } }
       it.w=bmp.width; it.h=bmp.height;
       // Saydam alanlar siyaha dönmesin diye beyaz zemine oturt
       base=bmp;
-      if(!/jpe?g|bmp/i.test(it.file.type||it.file.name)){ base=document.createElement("canvas"); base.width=it.w; base.height=it.h;
+      if(!heic&&!/jpe?g|bmp/i.test(it.file.type||it.file.name)){ base=document.createElement("canvas"); base.width=it.w; base.height=it.h;
         const x=base.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,it.w,it.h); x.drawImage(bmp,0,0);
         if(it.alfa==null){ const [k,q]=newCanvas(48,48); q.drawImage(bmp,0,0,48,48); const d=q.getImageData(0,0,48,48).data; it.alfa=false; for(let i=3;i<d.length;i+=4) if(d[i]<250){ it.alfa=true; break; } if(it.alfa&&!it.made){ it.say={m:"Bu resmin zemini saydam. Düzenleyince zemin beyaz olur."}; if(it.ham==null&&!degisti(it)&&plain(it.geo)){ if(it.set.fmt==="jpeg"&&it.hist.length===1){ it.set.fmt="auto"; it.fmtOto=true; it.hist=[snap(it)]; it.hi=0; if(it===cur) pick("fmt","auto"); } if(it.set.fmt!=="jpeg") it.ham=snap(it); } } } }
-      hold(it,bmp,base); }
+      hold(it,bmp,base); open1.heic=heic; }
       if(!it.still){ // hızlı ön izleme ve otomatik bulma bu küçük kopyayla çalışır
-        it.still=place(base,it.w,it.h,newGeo(),undefined,Math.min(1,1400/Math.max(it.w,it.h)));
-        it.thumb=place(it.still,it.still.width,it.still.height,newGeo(),undefined,Math.min(1,200/Math.max(it.still.width,it.still.height))).toDataURL("image/jpeg",.7);
+        const hs=hz?.s; it.still=hs?place(hs,hs.width,hs.height,newGeo()):place(base,it.w,it.h,newGeo(),undefined,Math.min(1,1400/Math.max(it.w,it.h))); hs?.close(); it.olcu=hs&&{of:it.still,lv:hz.lv};
+        if(!it.goz&&open1.heic){ it.goz=await toBlob(it.still); URL.revokeObjectURL(it.url); it.url=URL.createObjectURL(it.goz); } // tarayıcı HEIC gösteremez, Öncesi görünümü bu kopyayı kullanır
+        it.thumb=hz?.t||place(it.still,it.still.width,it.still.height,newGeo(),undefined,Math.min(1,200/Math.max(it.still.width,it.still.height))).toDataURL("image/jpeg",.7);
         // Telefonda zaten büyük fotoğrafı büyütmek yalnızca yavaşlatır
         if(touch&&it.w*it.h>2.5e6&&it.hist.length===1&&it.set.scale>1){ it.set.scale=1; it.hist=[snap(it)]; it.hi=0; }
         if(it===cur&&it.todo){ const f=it.todo; it.todo=null; setTimeout(()=>it===cur&&f(),0); }
+        isin(it);
         if(it.asis){ it.asis=false; it.ham=snap(it); it.blob=it.file; it.out=URL.createObjectURL(it.file); it.W=it.w; it.H=it.h; it.from=[it.w,it.h]; it.ext=/png/i.test(it.file.type)?"png":/webp/i.test(it.file.type)?"webp":"jpg"; it.dirty=false; it.state="done"; render(it); return; }
         it.dirty=true; it.state="wait"; render(it); preview(it); plan(it); return; // önce ön izleme görünsün
       }
       render(it);
-      if(elsiz(it)){ if(it.cmp&&it.cmpKey!==JSON.stringify(it.geo)){ URL.revokeObjectURL(it.cmp); it.cmp=null; } it.from=[it.w,it.h]; let f=it.file; if(!it.made||(it.set.fmt!=="auto"&&!f.type.endsWith(it.set.fmt)&&it.ham!==snap(it))){ const b=await createImageBitmap(f),[k,x]=newCanvas(it.w,it.h); x.drawImage(b,0,0,it.w,it.h); b.close(); f=await toBlob(k,(it.set.fmt==="auto"?/webp/i.test(f.type):it.set.fmt==="webp")&&webpYaz?"image/webp":"image/png"); if(v!==it.ver) return; } return finish(it,f,it.w,it.h,/png/i.test(f.type)?"png":/webp/i.test(f.type)?"webp":"jpg"); }
+      if(elsiz(it)){ if(it.cmp&&it.cmpKey!==JSON.stringify(it.geo)){ URL.revokeObjectURL(it.cmp); it.cmp=null; } it.from=[it.w,it.h]; let f=it.file; if(!it.made||(it.set.fmt!=="auto"&&!f.type.endsWith(it.set.fmt)&&it.ham!==snap(it))){ const b=await createImageBitmap(f),[k,x]=newCanvas(it.w,it.h); x.drawImage(b,0,0,it.w,it.h); b.close(); f=await toBlob(k,(it.set.fmt==="auto"?/webp/i.test(f.type):it.set.fmt==="webp")&&webpYaz?"image/webp":"image/png"); f=await AracMedya.damga(f,it.dpi,it.tarih,it.w,it.h); if(v!==it.ver) return; } return finish(it,f,it.w,it.h,/png/i.test(f.type)?"png":/webp/i.test(f.type)?"webp":"jpg"); }
 const [W,H]=outSize(it,PHOTO_MAX,e.max),set={...it.set},text=decoOf(it);
       const q0=await wipe(it,base,it.w,it.h,()=>v===it.ver); if(!q0) return; base=q0;
       const edited=!plain(it.geo),[w,h]=dims(it); let src=edited?place(base,it.w,it.h,it.geo):base;
       const S0=it.still,ck=JSON.stringify(it.geo),same=!!it.cmp&&it.cmpKey===ck,before=same?null:await new Promise(r=>place(S0,S0.width,S0.height,it.geo).toBlob(r,"image/jpeg",.9));
       if(it.mark.s.length){ const q=censor(base,it.w,it.h,it.mark); src=edited?place(q,it.w,it.h,it.geo):q; }
       const res0=await develop(it,src,w,h,W,H,set,()=>v===it.ver); if(!res0) return; it.left=null;
-      const res=hasDeco(text)?stamp(res0,W,H,text):res0;
+      const res=hasDeco(text)?stamp(res0,W,H,text):res0; if(gizli(it)&&it.gkan!==gkAn(it)) gkYap(it,res,W,H,gkAn(it));
       const type="image/"+(set.bg==="clear"?(set.fmt==="webp"?"webp":"png"):set.fmt!=="auto"?set.fmt:/png/i.test(it.file.type)?"png":/webp/i.test(it.file.type)&&webpYaz?"webp":"jpeg");
-      let [blob,fw,fh]=await encode(it,res,W,H,type,set); if(blob) blob=await withDpi(blob,it.dpi&&Math.round(it.dpi*fw/w));
+      let [blob,fw,fh]=await encode(it,res,W,H,type,set); if(blob) blob=await AracMedya.damga(blob,it.dpi&&it.dpi*fw/w,it.tarih,fw,fh);
       if(!blob) throw new Error("Sonuç kaydedilemedi. Daha düşük bir büyütme seç.");
       if(v!==it.ver) return;
       it.again=false; if(!same){ if(it.cmp) URL.revokeObjectURL(it.cmp); it.cmp=before&&URL.createObjectURL(before); it.cmpKey=ck; } it.from=[w,h];
@@ -414,7 +493,7 @@ async function scene(it,set){
   const look=()=>place(S,S.width,S.height,it.geo), say=m=>{ if(it===cur) $("msg").textContent=m; };
   const gizle=["pixel","blur","black"].includes(set.face); if((set.face!=="none"||care(set)>0)&&(!q.faces||gizle&&!q.gizle)){ say("Yüzler aranıyor"); q.faces=await yuzler(it,S,gizle); q.gizle=gizle; }
   if(set.bg!=="none"&&q.mask===undefined){ say("Öndeki kişi ya da nesne ayrılıyor"); q.mask=await AI.subject(look()); }
-  if(set.clr>0&&!q.tint){ say("Renkler tahmin ediliyor"); q.tint=await AI.colorize(look()); }
+  if(set.clr>0&&!q.tint){ say("Renkler tahmin ediliyor"); const L=look(); q.tint=await AI.colorize(L,q.faces||await AI.faces(L).catch(()=>[])); }
   return q;
 }
 const newCanvas=(w,h)=>{ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); const x=c.getContext("2d"); x.imageSmoothingQuality="high"; return [c,x]; };
@@ -445,9 +524,11 @@ function eyeFix(c,faces,s,R={x:0,y:0,w:1,h:1}){
         M[i]=q>lid?1:0; A[i]=(1-soft(k,.35,1))*soft(q,lid,lid+.05);
         const z=((p-side*.02)/.14)**2+((q-.5)/.08)**2; if(z<1){ for(let j=0;j<3;j++) ref[j]+=D[i*4+j]; rn++; } }
       if(rn<4) continue; for(let j=0;j<3;j++) ref[j]/=rn;
-      const blur=(g,rad)=>AI.box(AI.box(g,w,h,rad),w,h,rad),r1=Math.max(1,Math.round(d*.012)),r2=Math.max(2,Math.round(d*.06)),n1=blur(M,r1),n2=blur(M,r2),I=[],S=[],L=[];
+      const Y3=(p,q,z)=>p*.299+q*.587+z*.114,ry=Y3(...ref),blur=(g,rad)=>AI.box(AI.box(g,w,h,rad),w,h,rad),r1=Math.max(1,Math.round(d*.012)),r2=Math.max(2,Math.round(d*.06));
+      // Kirpik, kapalı göz ve gözlük tene göre çok koyudur: onlara ve hemen çevrelerine dokunulmaz, yoksa sert kenarlı açık yama çıkar
+      let ten=new Float32Array(n); for(let i=0;i<n;i++) ten[i]=Y3(D[i*4],D[i*4+1],D[i*4+2]); ten=AI.box(ten,w,h,r1); for(let i=0;i<n;i++) ten[i]=soft((ten[i]+6)/(ry+6),.42,.62); ten=blur(ten,Math.max(1,Math.round(d*.025))); for(let i=0;i<n;i++){ const g=soft(ten[i],.5,.95); M[i]*=g; A[i]*=g; }
+      const n1=blur(M,r1),n2=blur(M,r2),I=[],S=[],L=[];
       for(let j=0;j<3;j++){ const g=I[j]=new Float32Array(n),m=new Float32Array(n); for(let i=0;i<n;i++){ g[i]=D[i*4+j]; m[i]=g[i]*M[i]; } S[j]=blur(m,r1); L[j]=blur(m,r2); }
-      const Y3=(p,q,z)=>p*.299+q*.587+z*.114,ry=Y3(...ref);
       for(let i=0;i<n;i++){ if(A[i]<=0||!M[i]) continue; const k=A[i],lo=[0,1,2].map(j=>L[j][i]/Math.max(.001,n2[i])),ly=Y3(...lo),up=clamp((ry-ly)*.8*s,0,56*s);
         for(let j=0;j<3;j++){ const sm=S[j][i]/Math.max(.001,n1[i]),tint=((ref[j]-ry)-(lo[j]-ly))*.7*s,out=lo[j]+up+tint+(sm-lo[j])*(1-.7*s)+(I[j][i]-sm); D[i*4+j]=I[j][i]+(out-I[j][i])*k; } }
       x.putImageData(id,l,t); } }
@@ -465,6 +546,10 @@ async function facePatches(it,src,w,h,faces,alive,quick){
     out.push({c:big,x:l/w,y:t/h,w:pw/w,h:ph/h}); }
   it.left=null; q.pkey=key; return q.patches=out;
 }
+// Renk tahmini fotoğrafın aslından yapılır; gizlenen yerin rengi de aynı kabalıkta kalmalı, yoksa mozaiğin altındaki ayrıntı renkten okunur
+function gizTon(it,q,set,faces){ const hide=["pixel","blur","black"].includes(set.face)&&faces.length; if(!it.mark.s.length&&!hide) return q.tint; const k=JSON.stringify([it.mark,hide?[set.face,faces]:0]); if(q.tonT===q.tint&&q.tonK===k) return q.ton; let T=q.tint;
+  if(it.mark.s.length){ const S=it.still,w=S.width,h=S.height,[o,x]=newCanvas(w,h),{m,W,H}=matrix(w,h,it.geo); x.drawImage(T,0,0,w,h); x.setTransform(new DOMMatrix([1,0,0,1,w/2,h/2]).multiplySelf(m.inverse())); x.drawImage(T,0,0,W,H); const b={}; censor(o,w,h,it.mark,b); const [c,y]=newCanvas(T.width,T.height); y.drawImage(T,0,0); y.drawImage(place(b.tmp,w,h,it.geo),0,0,c.width,c.height); T=c; }
+  if(hide) T=hideFaces(T,T.width,T.height,faces,set.face); q.tonT=q.tint; q.tonK=k; return q.ton=T; }
 const care=set=>Math.max(set.eye,set.skin,set.teeth,set.gl||0,set.lip||0,set.red?1:0), beauty=(c,faces,set,R)=>{ if(set.skin) AracFoto.skin(c,faces,set.skin,R); if(set.teeth) AracFoto.teeth(c,faces,set.teeth,R); if(set.lip) AracFoto2.lips(c,faces,set.lipc,set.lip,R); if(set.red) AracFoto2.redEye(c,faces,R); if(set.gl) AracFoto2.eyesBright(c,faces,set.gl,R); if(set.eye) eyeFix(c,faces,set.eye,R); return c; };
 async function develop(it,src,w,h,W,H,set,alive,quick){
   let e=getEngine(); const fx=set.face!=="none"||set.bg!=="none"||care(set)>0||set.clr>0; let q=null; it.note="";
@@ -476,11 +561,11 @@ async function develop(it,src,w,h,W,H,set,alive,quick){
   if(hide) src=hideFaces(src,w,h,faces,set.face);
   let S=src,sw=w,sh=h,use=bg==="sharp"?{...set,sharp:Math.max(.95,set.sharp)}:set,ai=false;
   if(set.ai&&(!quick||aiCache.key===aiKey(it))){ S=await smart(it,src,w,h,W,H,set.aik,alive); if(!S) return null; ai=true; sw=S.width; sh=S.height; use={...use,noise:0,sharp:use.sharp*.35}; }
-  const dye=(z,w,h,R={x:0,y:0,w:1,h:1})=>{ const [c,x]=newCanvas(w,h); x.drawImage(z,0,0,w,h); x.globalCompositeOperation="color"; x.globalAlpha=set.clr; const T=q.tint; x.drawImage(T,R.x*T.width,R.y*T.height,R.w*T.width,R.h*T.height,0,0,w,h); return c; };
+  const dye=(z,w,h,R={x:0,y:0,w:1,h:1})=>{ const [c,x]=newCanvas(w,h); x.drawImage(z,0,0,w,h); x.globalCompositeOperation="color"; x.globalAlpha=set.clr; const T=gizTon(it,q,set,faces); x.drawImage(T,R.x*T.width,R.y*T.height,R.w*T.width,R.h*T.height,0,0,w,h); return c; };
   const src0=src; if(set.clr>0){ const one=S===src; src=dye(src,w,h); S=one?src:dye(S,sw,sh); }
   let soft=src; if(eye){ const fix=(z,w,h)=>{ const [c,x]=newCanvas(w,h); x.drawImage(z,0,0,w,h); return beauty(c,faces,set); }; soft=ai&&bg!=="sharp"?src:fix(src,w,h); S=ai?fix(S,sw,sh):soft; if(set.lip&&!AracFoto2.lips.n&&!it.note) it.note="Dudak tenden net ayrılmadığı için ruj sürülmedi."; }
   const patches=set.face==="sharp"&&faces.length&&!ai?await facePatches(it,src0,w,h,faces,alive,quick):[]; if(!patches||!alive()) return null;
-  e=getEngine(); const p0=it.p||0,lv=quick&&S===it.raw?.c?it.raw.lv||=measure(S,sw,sh):measure(S,sw,sh),part=bg==="sharp"?.5:1;
+  e=getEngine(); const p0=it.p||0,lv=kumBak(S,sw,sh,use,quick&&S===it.raw?.c?it.raw.lv||=measure(S,sw,sh):measure(S,sw,sh)),part=bg==="sharp"?.5:1;
   await e.still(S,sw,sh,W,H,use,lv,p=>{ if(!quick&&!alive()) throw new Error("eskidi"); it.p=set.ai?.95+p*.05*part:p0+(1-p0)*p*part; if(!quick) progress(it); }); // ayar değiştiyse eski işi bırak
   if(!patches.length&&bg==="none") return e.canvas;
   const [out,o]=newCanvas(W,H); o.drawImage(e.canvas,0,0);
@@ -536,15 +621,18 @@ async function smart(it,src,w,h,W,H,mix,alive){
 }
 // Ayarın etkisini küçük kopyada hemen gösterir
 const PV=touch?960:1400;
+function kucuk(it){ const T=it.still,k=PV/Math.max(T.width,T.height); if(k<1&&it.mini?.of!==T) it.mini={of:T,c:place(T,T.width,T.height,newGeo(),undefined,k)};
+  const S=k<1?it.mini.c:T,gk=JSON.stringify(it.geo); if(it.raw?.S!==S||it.raw.gk!==gk) it.raw={S,gk,c:place(S,S.width,S.height,it.geo),lv:it.olcu?.of===T&&plain(it.geo)?it.olcu.lv:null}; return S; }
+// Fotoğraf açılınca, boş anda: kum ölçülür ve temizliğin derlemesi başlar ki ilk ayar hareketi beklemesin
+const isin=it=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{ if(it!==cur||!it.still||koptu()) return; try{ const e=getEngine(); if(!e.p.n){ e.prog(KUCULT,true); e.prog(KUM,true); } kucuk(it); const r=it.raw,c=r.c,lv=r.lv||=measure(c,c.width,c.height); if(lv.olcu===undefined) lv.olcu=kumOlc(c,c.width,c.height); }catch(x){ console.error(x); } }),150);
 function preview(it){ it.pvw=true; if(it.pvq) return; it.pvq=true;
-  setTimeout(()=>{ chain=chain.then(async()=>{ it.pvq=false; if(!it.pvw||!it.still) return; it.pvw=false; const n=it.pvn=(it.pvn||0)+1;
-      try{ const e=getEngine(),T=it.still,k=PV/Math.max(T.width,T.height); if(k<1&&it.mini?.of!==T) it.mini={of:T,c:place(T,T.width,T.height,newGeo(),undefined,k)};
-        const S=k<1?it.mini.c:T,gk=JSON.stringify(it.geo); if(it.raw?.S!==S||it.raw.gk!==gk) it.raw={S,gk,c:place(S,S.width,S.height,it.geo)};
+  setTimeout(()=>{ chain=chain.then(async()=>{ it.pvq=false; if(!it.pvw||!it.still) return; it.pvw=false; const n=it.pvn=(it.pvn||0)+1,an=gkAn(it);
+      try{ const e=getEngine(),S=kucuk(it);
         const raw=it.raw.c,W=raw.width,H=raw.height,Z=wiped(it,S,S.width,S.height),src=it.mark.s.length||Z!==S?place(censor(Z,S.width,S.height,it.mark),S.width,S.height,it.geo):raw;
         let res=e.canvas;
         if(it.video) await e.still(src,W,H,W,H,{...it.set},[...it.levels.slice(0,3),grain(src,W,H)],()=>{});
         else{ res=await develop(it,src,W,H,W,H,{...it.set},()=>n===it.pvn,true); if(!res) return; }
-        it.pv=stamp(res,W,H,decoOf(it)); it.pvb=raw; it.pvid=n; it.pvre=false; if(gizli(it)) { it.gk=place(it.pv,W,H,newGeo(),undefined,Math.min(1,200/Math.max(W,H))).toDataURL("image/jpeg",.7); it.gkst=JSON.stringify(it.deco.st); } render(it);
+        it.pv=stamp(res,W,H,decoOf(it),undefined,it.kareAn); it.pvb=raw; it.pvid=n; it.pvre=false; gkYap(it,it.pv,W,H,an); render(it);
       }catch(x){ if(koptu()&&(it.pvre|=0)<3){ setTimeout(()=>preview(it),MOLA[it.pvre++]); return; } console.error(x); if(!it.video&&later(it)<0) enqueue(it); } // hata varsa tam işlem gösterir
     });
   },it.video?60:0);
@@ -575,7 +663,7 @@ async function openVideo(it){
     const ready=once(v,"loadeddata"); v.load(); v.play().then(()=>v.pause()).catch(()=>{}); let late; await Promise.race([ready,new Promise((_,j)=>late=setTimeout(()=>j(new Error("Video açılamadı. Sayfayı yenileyip tekrar dene.")),20000))]); clearTimeout(late); v.pause();
     it.w=v.videoWidth; it.h=v.videoHeight; if(!isFinite(v.duration)&&it.asis){ const s=once(v,"seeked"); v.currentTime=1e7; await Promise.race([s,new Promise(r=>setTimeout(r,4000))]); } it.dur=isFinite(v.duration)?v.duration:it.len||v.duration; if(isFinite(it.dur)){it.start=0;it.end=it.dur}
     if(!it.w) throw new Error("Bu dosyada görüntü bulunamadı.");
-    if(isFinite(v.duration)&&v.duration>.5){ const s=once(v,"seeked"); v.currentTime=v.duration*.2; await s; } await kareGelsin(v);
+    if(isFinite(v.duration)&&v.duration>.5){ const s=once(v,"seeked"); v.currentTime=v.duration*.2; await s; } it.kareAn=v.currentTime; await kareGelsin(v);
     it.levels=measure(v,it.w,it.h);
     it.still=place(v,it.w,it.h,newGeo(),undefined,Math.min(1,1600/Math.max(it.w,it.h)));
     const c=document.createElement("canvas"); c.width=184; c.height=136;
@@ -631,7 +719,7 @@ function runVideo(it){
       const [w,h]=dims(it),g={...it.geo},buf=plain(g)?null:document.createElement("canvas");
       const from=it.start||0,to=it.end<it.dur-.05?it.end:Infinity,len=(it.end||it.dur)-from;
       const set={...it.set},text=decoOf(it),mark=JSON.parse(JSON.stringify(it.mark)),cb={},comp=hasDeco(text)?document.createElement("canvas"):null,view=comp||e.canvas;
-      let still=null; const paint=(t=v.currentTime)=>{ let q=censor(v,it.w,it.h,mark,cb); if(still) q=still(q,t); e.frame(buf?place(q,it.w,it.h,g,buf):q,w,h,W,H,set,it.levels); if(comp) stamp(e.canvas,W,H,text,comp); };
+      let still=null; const paint=(t=v.currentTime)=>{ let q=censor(v,it.w,it.h,mark,cb); if(still) q=still(q,t); e.frame(buf?place(q,it.w,it.h,g,buf):q,w,h,W,H,set,it.levels); if(comp) stamp(e.canvas,W,H,text,comp,t); };
       if(v.error) throw new Error("Tarayıcı bu videoyu açamıyor. MP4 (H.264) olarak dene.");
       if(v.readyState<2) await once(v,"loadeddata");
       const dest=ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dest);
@@ -697,10 +785,10 @@ let shown="";
 let crop=null, brushing=false;
 // Görüntüde öncesiyle karşılaştırılacak bir değişiklik var mı (kırpma öncesine de uygulanır, sayılmaz)
 const iz=s=>JSON.stringify({...s,fmt:0,q:0,kb:0,mb:0,aik:0,lipc:0,bgc:0});
-const degisti=i=>iz(i.set)!==iz(START)||!!i.text.t||!!i.deco.wm||i.deco.frame!=="none"||!!i.deco.st.length||!!i.mark.s.length||!!i.wipe.length;
+const degisti=i=>iz(i.set)!==iz(START)||!!i.text.t||!!i.deco.wm||i.deco.frame!=="none"||!!i.deco.st.length||!!i.mark.s.length||!!i.wipe.length||!!i.zy?.some(q=>q.t.trim());
 // Kaydedilmemiş ya da telefona indirilmemiş iş. Örnek fotoğrafla yapılan denemeler sayılmaz.
 const kirli=i=>!i.ornek&&!!i.w&&(!!i.made||(i.video&&!!i.out)||degisti(i)||!plain(i.geo)||i.speed!==1||i.mute)&&i.kayit!==snap(i)&&!(i.koken&&!degisti(i)&&plain(i.geo)&&items.some(x=>x!==i&&x.koken===i.koken&&x.alet===i.alet&&x.kayit));
-const emanet=()=>items.some(i=>kirli(i)||(i.video&&i.state==="run"))||(typeof Studio!=="undefined"&&Studio.degisti);
+const emanet=()=>items.some(i=>kirli(i)||(i.video&&i.state==="run")||i.dilim?.yeni)||(typeof Studio!=="undefined"&&Studio.degisti);
 let yalniz=null; const own=l=>{ if(yalniz) return l.filter(x=>yalniz.includes(x)); const k=l.filter(x=>!x.ornek); return k.length?k:l; }; // denenen örnek, kişinin kolajına ya da PDF'ine karışmasın
 addEventListener("beforeunload",e=>{ if(emanet()){ e.preventDefault(); e.returnValue=true; } });
 const clock=t=>`${Math.floor(t/60)}:${(t%60).toFixed(1).padStart(4,"0")}`;
@@ -745,7 +833,7 @@ function render(it){ if(it===cur){ kayCiz(); perCiz(); }
   else if(working&&i.state==="wait") m.textContent=i.w&&items.some(q=>q!==i&&q.video&&q.state==="run")?"Önce video bitecek, sonra bu fotoğraf hazırlanacak.":!i.w?(i.video?"Video açılıyor":"Fotoğraf açılıyor"):i.rush?"Tam boy hazırlanıyor":"Hazırlanıyor";
   else if(working) progress(i);
   else if(brushing) m.textContent=brushTip();
-  else if(i.video&&(i.dirty||!hasOut)) m.textContent="Şimdilik tek kare görüyorsun. Ayarların bitince İşle düğmesine dokun, yaklaşık video süresi kadar sürer.";
+  else if(i.video&&(i.dirty||!hasOut)) m.textContent=tool==="zamanli"?"Yazıların bitince Videoyu hazırla düğmesine dokun.":"Şimdilik tek kare görüyorsun. Ayarların bitince İşle düğmesine dokun, yaklaşık video süresi kadar sürer.";
   else if(beyazladi(i)) m.textContent="Zemin beyaz oldu. Saydam hâli için Geri al düğmesine dokun.";
 else m.textContent=i.drop>.05?`Video hazır ama karelerin %${Math.round(i.drop*100)} kadarı atlandı. ${i.set.scale>1?"Büyütmeyi 1× yapıp":"Açık uygulamaları kapatıp"} tekrar dene.`
     :(i.note||i.tip?[i.note,i.tip].filter(Boolean).join(" ").trim():i.video?"Video hazır.":"")+(i.shrunk?" Fotoğraf çok büyüktü, biraz küçültüldü.":"");
@@ -774,7 +862,7 @@ if(touch){ document.documentElement.classList.add("dokun"); let d=null;
   const birak=()=>{ const q=d; d=null; if(!q?.on) return; q.x.classList.remove("tut"); if(+q.x.value!==q.v){ q.x.value=q.v; send(q.x,"input"); } send(q.x,"change"); }; // değer eski yerine döner
   addEventListener("pointerup",end); addEventListener("pointercancel",e=>{ if(d&&e.pointerId===d.id) birak(); }); }
 // Etiketin içindeki sayı kutusu çubuğun adını kapıyor; ekran okuyucu için ad ayrıca verilir
-document.querySelectorAll("label.ctl").forEach(l=>{ const x=l.querySelector("input[type=range]"),s=l.querySelector("span"); if(x&&s) x.setAttribute("aria-label",s.firstChild.textContent.trim()); });
+function gecKur(){ document.querySelectorAll("label.ctl").forEach(l=>{ const x=l.querySelector("input[type=range]"),s=l.querySelector("span"); if(x&&s) x.setAttribute("aria-label",s.firstChild.textContent.trim()); }); webpBak(); } // yalnız düzenleyicide gerekir: ilk görüntüden sonra, fotoğraf açılmadan önce çalışır (index.html)
 const odak=e=>e?.focus({preventScroll:true});
 // Filtre düğmelerinde dosyanın kendi küçük hali görünür
 function swatches(it){
@@ -810,8 +898,11 @@ function controls(i,lock){
   document.querySelectorAll(".side input[type=range]").forEach(paintRange);
 }
 const label=it=>it.state==="error"?"Hata":it.video?({wait:"Sırada",run:"İşleniyor"}[it.state]||""):it.still?"":"Açılıyor";
-const gizli=it=>it.mark.s.length||veiled(it)||it.deco.st.length,kapak=it=>gizli(it)?it.gk||"":it.look||it.thumb; // gizlenen yer küçük resimde de gizli kalır
-function strip(){ grid();
+const gkAn=it=>JSON.stringify([it.geo,it.deco.st,it.wipe,it.mark,it.set.face]),gkOz=it=>JSON.stringify([it.wipe,it.mark.s.length,it.set.face]);
+function gkYap(it,c,W,H,an){ if(!gizli(it)||an!==gkAn(it)||!it.wipe.every((_,n)=>it.wipes.has(wipeKey(it,n)))) return; it.gk=place(c,W,H,newGeo(),undefined,Math.min(1,200/Math.max(W,H))).toDataURL("image/jpeg",.7); it.gkst=JSON.stringify(it.deco.st); it.gkan=an; it.gkoz=gkOz(it); if(it.yid&&!it.yt) yarimSor(); } // silme bitmeden küçük resim alınmaz
+const gizli=it=>it.mark.s.length||veiled(it)||it.deco.st.length||it.wipe.length||!plain(it.geo),kapak=it=>gizli(it)?it.gk||"":it.look||it.thumb; // gizlenen yer küçük resimde de gizli kalır
+const gizIz=i=>gizli(i)?i.mark.s.reduce((n,s)=>n+s.p.length,0)+"."+i.mark.s.length+"."+veiled(i)+"."+i.deco.st.map(s=>[s.e,s.x,s.y,s.s].join()).join("|"):""; // kopya çıkarılırken neyin gizli olduğu; sonradan gizlenen yer eski kopyada açıktır
+function strip(){ grid(); topluCiz();
   $("downAll").hidden=$("saveAll").hidden=items.filter(x=>x.out||(!x.video&&x.still)).length<2;
   const box=$("strip"); box.hidden=items.length<2; if(box.hidden) return;
   while(box.children.length<items.length){
@@ -844,7 +935,7 @@ function sync(a,b,it){
   seek.oninput=()=>{ a.currentTime=seek.value*len(); b.currentTime=src(); };
 }
 // Geri al / yinele
-const KEEP=["set","geo","text","deco","mark","wipe","speed","mute","start","end","zem"];
+const KEEP=["set","geo","text","deco","mark","wipe","speed","mute","start","end","zem","zy"];
 let zemNo=0; function zemKoy(it,c){ it.zem=Date.now().toString(36)+zemNo++; it.zemler={...it.zemler,[it.zem]:c}; const k=Object.keys(it.zemler); if(k.length>(touch?3:6)){ const e=k[0],q=it.zemler[e]; q.toBlob(b=>{ if(b){ (it.zemB||={})[e]=b; delete it.zemler[e]; } },"image/png"); } it.bgi=c; } // bellek dolmasın diye eskiler sıkıştırılır
 async function zemAc(it,z){ const b=await createImageBitmap(it.zemB[z]),c=place(b,b.width,b.height,newGeo()); b.close(); it.zemler={...it.zemler,[z]:c}; for(const e of Object.keys(it.zemler)) if(e!==z&&e!==it.zem&&it.zemB[e]) delete it.zemler[e]; }
 function snap(it){ return JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,it[k]]))); }
@@ -852,10 +943,10 @@ function commit(it){ clearTimeout(it.lt); yarimSor(); const q=snap(it); if(q===i
 function log(it){ clearTimeout(it.lt); it.lt=setTimeout(()=>commit(it),350); }
 const locked=i=>!!crop||(i.video&&(i.state==="run"||i.state==="wait"))||!i.w;
 function undoState(){ $("undo").disabled=locked(cur)||!cur.hi; $("redo").disabled=locked(cur)||cur.hi>=cur.hist.length-1; }
-async function step(d){ const it=cur; if(!it||locked(it)) return; if(it.adimda) return void it.adimda.push(d); commit(it); const q=it.hist[it.hi+d]; if(!q) return; const z=JSON.parse(q).zem; let bek=[]; if(z&&!it.zemler?.[z]&&it.zemB?.[z]){ const su=it.hist[it.hi]; it.adimda=bek; try{ await zemAc(it,z); }catch(e){ console.warn("arka plan",e); } finally{ it.adimda=null; } if(it!==cur||locked(it)||snap(it)!==su) return; /* beklerken yapılan değişiklik kaybolmaz */ } it.hi+=d; it.zem=undefined; Object.assign(it,JSON.parse(it.hist[it.hi])); if(it.zemler) it.bgi=it.zem?it.zemler[it.zem]||it.bgi:null; changed(); undoState(); for(const e of bek) step(e); }
+async function step(d){ const it=cur; if(!it||locked(it)) return; if(it.adimda) return void it.adimda.push(d); commit(it); const q=it.hist[it.hi+d]; if(!q) return; const z=JSON.parse(q).zem; let bek=[]; if(z&&!it.zemler?.[z]&&it.zemB?.[z]){ const su=it.hist[it.hi]; it.adimda=bek; try{ await zemAc(it,z); }catch(e){ console.warn("arka plan",e); } finally{ it.adimda=null; } if(it!==cur||locked(it)||snap(it)!==su) return; /* beklerken yapılan değişiklik kaybolmaz */ } it.hi+=d; it.zem=it.zy=undefined; Object.assign(it,JSON.parse(it.hist[it.hi])); if(it.zemler) it.bgi=it.zem?it.zemler[it.zem]||it.bgi:null; changed(); undoState(); for(const e of bek) step(e); }
 $("undo").onclick=()=>step(-1); $("redo").onclick=()=>step(1);
 addEventListener("keydown",e=>{ if(e.key==="Escape"&&crop) $("cropCancel").click(); });
-addEventListener("keydown",e=>{ if(!(e.ctrlKey||e.metaKey)||$("work").hidden||e.target.type==="text") return; const k=e.key.toLowerCase();
+addEventListener("keydown",e=>{ if(!(e.ctrlKey||e.metaKey)||$("work").hidden||e.target.type==="text"||document.querySelector("dialog[open]")) return; const k=e.key.toLowerCase();
   if(k==="z"||k==="y"){ e.preventDefault(); step(k==="y"||e.shiftKey?1:-1); } });
 const bicimsiz=q=>q.replace(/"fmt":"\w+"/,""),elsiz=i=>!!i.ham&&(i.ham===snap(i)||(!!i.alfa&&i.set.fmt!=="jpeg"&&bicimsiz(i.ham)===bicimsiz(snap(i)))); // yalnızca PNG ya da WebP seçmek düzenleme sayılmaz
 const beyazladi=i=>!!i.ham&&!!i.alfa&&i.set.bg!=="clear"&&!elsiz(i); // saydam açılan resim düzenlenince zemini beyaz olur
@@ -866,7 +957,7 @@ function changed(){
 }
 const calm=it=>{ if(it.video&&it.state==="error"&&it.w) it.state=it.out?"done":"ready"; }; // ayar değişince eski hata yazısı kalmasın
 // Önce küçük ön izleme, parmak durunca tam boy
-function soon(it){ it.dirty=true; it.ver++; it.state="wait"; it.p=0; render(it); if(it.still) preview(it); plan(it); }
+function soon(it){ if(it.gk&&it.gkoz!==gkOz(it)) it.gk=""; it.dirty=true; it.ver++; it.state="wait"; it.p=0; render(it); if(it.still) preview(it); plan(it); }
 const later=it=>it.rush||(it.made&&it.ham&&it.ham===snap(it))?30:settled(it)?(touch?-1:1100):(touch?600:350); // telefonda tam boy yalnızca Kaydet, İndir ya da bir araç isteyince hazırlanır
 const plan=it=>{ clearTimeout(it.timer); const ms=it.still?later(it):0; if(ms>=0) it.timer=setTimeout(()=>enqueue(it),ms); };
 const RKAD=["Kırmızı","Turuncu","Sarı","Yeşil","Turkuaz","Mavi","Mor","Pembe"],rkGoster=()=>{ const s=cur?.set.rk,r=+val("rkr"); $("rkAd").textContent=RKAD[r]; document.querySelectorAll("[data-rk]").forEach(x=>{ const v=Math.round((s?s[r*3+ +x.dataset.rk]:0)*100); x.value=v; x.parentElement.querySelector("output").textContent=v; paintRange(x); }); document.querySelectorAll("[name=rkr]").forEach((x,i)=>x.nextElementSibling.classList.toggle("var",!!s&&[0,1,2].some(j=>s[i*3+j]))); };
@@ -877,7 +968,7 @@ const radio=(n,f)=>document.querySelectorAll(`[name=${n}]`).forEach(r=>r.onchang
 radio("scale",v=>cur.set.scale=+v); radio("fmt",v=>{ cur.set.fmt=v; cur.fmtOto=false; }); radio("speed",v=>cur.speed=+v);
 radio("face",v=>cur.set.face=v); radio("lipc",v=>cur.set.lipc=v); $("red").onchange=e=>{ cur.set.red=e.target.checked; changed(); }; radio("bg",v=>{ cur.set.bg=v; if(v==="photo"&&!cur.bgi) $("bgfile").click(); }); radio("art",v=>cur.set.art=+v); radio("mb",v=>cur.set.mb=+v);
 $("bgpick").onclick=()=>$("bgfile").click();
-$("bgfile").onchange=async e=>{ const f=e.target.files[0],it=cur; e.target.value=""; if(!f) return; try{ const b=await createImageBitmap(f); if(!it.zem&&it.hi&&JSON.parse(it.hist[it.hi]).set.bg==="photo"&&JSON.parse(it.hist[it.hi-1]).set.bg!=="photo") it.hi--; /* fotoğraf seçilmeden önceki boş adım */ zemKoy(it,place(b,b.width,b.height,newGeo(),undefined,Math.min(1,2400/Math.max(b.width,b.height)))); b.close(); if(it===cur) changed(); else soon(it); }catch{ toast("Bu fotoğraf açılamadı."); } };
+$("bgfile").onchange=async e=>{ const f=e.target.files[0],it=cur; e.target.value=""; if(!f) return; try{ const b=await resimAc(f,PHOTO_MAX); if(!it.zem&&it.hi&&JSON.parse(it.hist[it.hi]).set.bg==="photo"&&JSON.parse(it.hist[it.hi-1]).set.bg!=="photo") it.hi--; /* fotoğraf seçilmeden önceki boş adım */ zemKoy(it,place(b,b.width,b.height,newGeo(),undefined,Math.min(1,2400/Math.max(b.width,b.height)))); b.close(); if(it===cur) changed(); else soon(it); }catch(h){ toast(h.sade?h.message:"Bu fotoğraf açılamadı."); } };
 $("wm").oninput=e=>{ cur.deco.wm=e.target.value; changed(); }; $("bgc").oninput=e=>{cur.set.bgc=e.target.value;changed()};
 radio("tpos",v=>cur.text.pos=v); radio("tcol",v=>cur.text.col=v);
 $("stab").onchange=e=>{cur.set.stab=e.target.checked;changed()}; $("kb").onchange=e=>{ const n=parseInt(e.target.value,10)||0; cur.set.kb=n?clamp(n,5,99999):0; e.target.value=cur.set.kb||""; changed(); }; $("kb").onkeydown=e=>{ if(e.key==="Enter") e.target.blur(); };
@@ -912,7 +1003,7 @@ $("fix").onclick=()=>{ const it=cur; if(it.fixing||!it.still) return; it.fixing=
     }catch(x){ console.error(x); it.fixing=false; it.fixsay="Fotoğraf incelenemedi. Tekrar dene."; render(it); } }); };
 /* Filtreler ve kişinin kendi filtreleri */
 const mine={}; try{ const q=JSON.parse(localStorage.getItem("filtrelerim")||"{}"); for(const n in q) if(!(n in PRESETS)) mine[n]=Object.fromEntries(Object.keys(LOOK).map(k=>[k,clamp(+q[n][k]||0,-1,1)])); }catch{}
-function addPreset(n){ const b=document.createElement("button"); b.dataset.n=n; b.append(newCanvas(120,104)[0],n); b.onclick=()=>{Object.assign(cur.set,LOOK,PRESETS[n]);changed()}; $("presets").append(b); }
+function addPreset(n){ const b=document.createElement("button"); b.dataset.n=n; b.append(Object.assign(document.createElement("canvas"),{width:120,height:104}),n); b.onclick=()=>{Object.assign(cur.set,LOOK,PRESETS[n]);changed()}; $("presets").append(b); }
 Object.assign(PRESETS,mine); for(const n in PRESETS) addPreset(n);
 function keepMine(){ try{ localStorage.setItem("filtrelerim",JSON.stringify(mine)); return true; }catch{ $("msg").textContent="Tarayıcı kaydetmeye izin vermiyor. Filtre yalnızca bu oturumda kalır."; return false; } }
 $("fsave").onclick=()=>{ let k=1; while("Filtrem "+k in PRESETS) k++; const n="Filtrem "+k; PRESETS[n]=mine[n]=Object.fromEntries(Object.keys(LOOK).map(q=>[q,cur.set[q]||0])); addPreset(n); swatches.it=null; render(cur); if(keepMine()) $("msg").textContent=n+" kaydedildi. Sonraki fotoğraflarda da kullanabilirsin."; $("presets").lastChild.scrollIntoView({block:"nearest",inline:"center"}); };
@@ -934,9 +1025,9 @@ function handles(){
     const b=document.createElement("button"),pos=()=>{b.style.left=q.x*100+"%";b.style.top=q.y*100+"%"}; const ex=q.s*m*.5/r.width,ey=q.s*m*.5/r.height; b.hidden=q.x<-ex||q.x>1+ex||q.y<-ey||q.y>1+ey; // tamamı kırpmanın dışında kalan
     b.textContent=q.e; b.setAttribute("aria-label",q.e+" çıkartması, ok tuşlarıyla taşı"); b.setAttribute("aria-pressed",n===cur.sel);
     b.style.width=q.s*m*1.35+"px"; b.style.font=`${q.s*m}px ${EMOJI}`; pos();
-    b.onpointerdown=e=>{ e.stopPropagation(); cur.sel=n; b.setPointerCapture(e.pointerId); const f=$("frame").getBoundingClientRect(),dx=e.clientX-q.x*f.width,dy=e.clientY-q.y*f.height; let moved=false;
-      b.onpointermove=p=>{ moved=true; b.classList.add("drag"); q.x=clamp((p.clientX-dx)/f.width,0,1); q.y=clamp((p.clientY-dy)/f.height,0,1); pos(); };
-      b.onpointerup=b.onpointercancel=()=>{ b.onpointermove=null; b.classList.remove("drag"); if(moved) changed(); else render(cur); }; };
+    b.onpointerdown=e=>{ e.stopPropagation(); if(b.onpointermove&&!e.isPrimary) return; cur.sel=n; b.setPointerCapture(e.pointerId); const f=$("frame").getBoundingClientRect(),dx=e.clientX-q.x*f.width,dy=e.clientY-q.y*f.height; let moved=false;
+      b.onpointermove=p=>{ if(p.pointerId!==e.pointerId) return; moved=true; b.classList.add("drag"); q.x=clamp((p.clientX-dx)/f.width,0,1); q.y=clamp((p.clientY-dy)/f.height,0,1); pos(); };
+      b.onpointerup=b.onpointercancel=p=>{ if(p.pointerId!==e.pointerId) return; b.onpointermove=null; b.classList.remove("drag"); if(moved) changed(); else render(cur); }; };
     b.onkeydown=e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!d) return; e.preventDefault(); cur.sel=n; q.x=clamp(q.x+d[0]*.01,0,1); q.y=clamp(q.y+d[1]*.01,0,1); changed(); };
     box.append(b); if(had&&n===cur.sel) b.focus({preventScroll:true});
   });
@@ -947,35 +1038,33 @@ addEventListener("resize",()=>cur&&handles());
 let draft=[];
 function wipeLabels(){ const on=brushing==="wipe",n=draft.length; $("erase").textContent=!on?"Silinecek yeri boya":n?"Boyananı sil":"Vazgeç"; $("erase").setAttribute("aria-pressed",on&&n>0); $("eclear").textContent=on&&n?"Boyamayı temizle":"Silmeleri kaldır"; $("eclear").disabled=!(on&&n)&&!cur?.wipe.length; }
 const brushTip=()=>brushing==="wipe"?"Silmek istediğin her yeri boya, sonra Boyananı sil düğmesine dokun.":"Gizlemek istediğin yeri fotoğrafın üstünde boya.";
-function setBrush(on){ const was=brushing; brushing=on; draft=[]; $("paint").width=1; $("paint").hidden=!on; $("frame").classList.toggle("painting",!!on); $("zoom").disabled=!!on; if((was||on)&&cur) render(cur); if(on&&cur&&(cur.state==="done"||quiet(cur))){ $("msg").className=""; $("msg").textContent=brushTip(); } $("brush").setAttribute("aria-pressed",on==="mark"); $("brush").textContent=on==="mark"?"Boyamayı bitir":"Boyamaya başla"; wipeLabels(); if(on) setZoom(false); handles(); }
+function setBrush(on){ const was=brushing; brushing=on; draft=[]; $("paint").onpointermove=$("paint").onpointerup=$("paint").onpointercancel=null; $("paint").width=1; $("paint").hidden=!on; $("frame").classList.toggle("painting",!!on); $("zoom").disabled=!!on; if((was||on)&&cur) render(cur); if(on&&cur&&(cur.state==="done"||quiet(cur))){ $("msg").className=""; $("msg").textContent=brushTip(); } $("brush").setAttribute("aria-pressed",on==="mark"); $("brush").textContent=on==="mark"?"Boyamayı bitir":"Boyamaya başla"; wipeLabels(); if(on) setZoom(false); handles(); }
 $("brush").onclick=()=>setBrush(!brushing&&"mark"); $("erase").onclick=()=>{ if(brushing!=="wipe"){ AI.readyErase(); /* boyanırken model hazırlansın */ return setBrush("wipe"); } const s=draft; setBrush(false); if(s.length){ cur.wipe=[...cur.wipe,{s}]; changed(); } };
 $("eclear").onclick=()=>{ if(draft.length) return setBrush("wipe"); cur.wipe=[]; changed(); };
 $("mclear").onclick=()=>{ cur.mark.s=[]; changed(); };
 const dolu=new WeakSet(); function taslak(){ const c=$("paint"),f=c.getBoundingClientRect(),x=c.getContext("2d"); c.width=Math.round(f.width); c.height=Math.round(f.height); if(!draft.length) return; const {m,W,z}=matrix(cur.w,cur.h,cur.geo),k=f.width/W; x.lineCap=x.lineJoin="round"; x.strokeStyle=x.fillStyle="#b9546a";
   for(const q of draft){ x.lineWidth=q.r*2*Math.max(cur.w,cur.h)*z*k; x.beginPath(); for(const p of q.p){ const s=m.transformPoint(new DOMPoint((p[0]-.5)*cur.w,(p[1]-.5)*cur.h)); x.lineTo(s.x*k,s.y*k); } if(q.p.length<2){ const s=m.transformPoint(new DOMPoint((q.p[0][0]-.5)*cur.w,(q.p[0][1]-.5)*cur.h)); x.lineTo(s.x*k+.01,s.y*k); } x.stroke(); if(dolu.has(q)){ x.closePath(); x.fill(); } } }
 $("paint").onpointerdown=e=>{
-  e.stopPropagation(); e.preventDefault(); const it=cur,c=$("paint"),f=c.getBoundingClientRect(),x=c.getContext("2d"),R=+$(brushing==="wipe"?"esize":"bsize").value/2,to=brushing;
+  e.stopPropagation(); e.preventDefault(); if($("paint").onpointermove&&!e.isPrimary) return; /* ikinci parmak süren çizgiyi bozmaz */ const it=cur,c=$("paint"),f=c.getBoundingClientRect(),x=c.getContext("2d"),R=+$(brushing==="wipe"?"esize":"bsize").value/2,to=brushing;
   if(locked(it)) return;
   if(!draft.length||c.width!==Math.round(f.width)) taslak(); x.lineWidth=R*2; x.lineCap=x.lineJoin="round"; x.strokeStyle="#b9546a"; c.style.opacity=.7; if(e.isTrusted) c.setPointerCapture(e.pointerId);
   const {m,W,H,z}=matrix(it.w,it.h,it.geo),inv=m.inverse(),pts=[],scr=[];
   const add=q=>{ const X=q.clientX-f.left,Y=q.clientY-f.top; scr.push([X,Y]); const s=inv.transformPoint(new DOMPoint(X/f.width*W,Y/f.height*H));
     pts.push([+(s.x/it.w+.5).toFixed(4),+(s.y/it.h+.5).toFixed(4)]); if(pts.length===1){x.beginPath();x.moveTo(X,Y)} x.lineTo(X,Y); x.stroke(); };
-  add(e); c.onpointermove=add;
-  c.onpointerup=c.onpointercancel=()=>{ c.onpointermove=c.onpointerup=c.onpointercancel=null; const q={r:+(R/f.width*W/z/Math.max(it.w,it.h)).toFixed(5),p:pts}; if(to==="wipe"){ if(it!==cur||brushing!==to) return; if(ringed(scr,R)){ x.fillStyle="#b9546a"; x.closePath(); x.fill(); dolu.add(q); } draft.push(q); wipeLabels(); return; } c.width=c.width; it.mark.s.push(q); if(it===cur) changed(); };
+  add(e); c.onpointermove=q=>q.pointerId===e.pointerId&&add(q);
+  c.onpointerup=c.onpointercancel=b=>{ if(b.pointerId!==e.pointerId) return; c.onpointermove=c.onpointerup=c.onpointercancel=null; const q={r:+(R/f.width*W/z/Math.max(it.w,it.h)).toFixed(5),p:pts}; if(to==="wipe"){ if(it!==cur||brushing!==to) return; if(ringed(scr,R)){ x.fillStyle="#b9546a"; x.closePath(); x.fill(); dolu.add(q); } draft.push(q); wipeLabels(); return; } c.width=c.width; it.mark.s.push(q); if(it===cur) changed(); };
 };
 
 /* Araç ızgarası */
-let tool=null; const JUMP={cilt:"yuz",makyaj:"yuz",zemin:"arka"},FORV=["dikey","sabit","gif","ses","kucult","geri","bumerang","birles","muzik"],BOTH=["efekt","filigran"];
-function toolView(){ const v=!!cur?.video; if(tool&&!BOTH.includes(tool)&&FORV.includes(tool)!==v) tool=null; $("thead").hidden=!tool; $("tsoz").hidden=!tool; $("tsoz").textContent=tool&&Kesfet.SOZ[tool]||""; $("photoTools").hidden=!!tool||v; $("videoTools").hidden=!!tool||!v; for(const b of $("tpanels").children){ b.hidden=b.dataset.t!==tool; if(!b.hidden) $("tname").textContent=b.dataset.title; } if(tool==="vesika") vbYaz(); if(tool==="dijital"&&$("dijT").value===dijOto) dijOto=$("dijT").value=AracPaylas.bugun(); kayCiz(); perCiz(); }
+let tool=null; const topluCiz=()=>{ if(typeof Toplu!=="undefined") Toplu.ciz(); }; const JUMP={cilt:"yuz",makyaj:"yuz",zemin:"arka"},FORV=["durum","zamanli","dikey","sabit","gif","ses","kucult","geri","bumerang","birles","muzik"],BOTH=["efekt","filigran"];
+function toolView(){ const v=!!cur?.video; if(tool&&!BOTH.includes(tool)&&FORV.includes(tool)!==v) tool=null; $("thead").hidden=!tool; $("tsoz").hidden=!tool; $("tsoz").textContent=tool&&Kesfet.SOZ[tool]||""; $("photoTools").hidden=!!tool||v; $("videoTools").hidden=!!tool||!v; for(const b of $("tpanels").children){ b.hidden=b.dataset.t!==tool; if(!b.hidden) $("tname").textContent=b.dataset.title; } if(tool==="vesika") vbYaz(); if(tool==="dijital"&&$("dijT").value===dijOto) dijOto=$("dijT").value=AracPaylas.bugun(); kayCiz(); perCiz(); topluCiz(); if(typeof VideoPanel!=="undefined") VideoPanel.goster(); }
 function showTool(n){ const eski=tool; if(brushing) setBrush(false); if(JUMP[n]){ document.querySelector(`[name=tab][value=${JUMP[n]}]`).click(); const s={cilt:{skin:1},makyaj:{lip:1}}[n]; if(s) goster1(s); return; } tool=n; if(n==="perspektif") perKim=null; if(cur?.video&&n==="kucult"&&!cur.set.mb){ cur.set.mb=16; pick("mb",16); changed(); } if(cur?.video&&n==="sabit"&&!cur.set.stab){ cur.set.stab=true; $("stab").checked=true; changed(); } toolView(); document.querySelector(".panels").scrollTop=0; odak(n?$("tback"):eski&&[...document.querySelectorAll(`button[data-tool="${eski}"]`)].find(b=>b.offsetParent)); }
 document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>showTool(b.dataset.tool)); $("tback").onclick=()=>showTool(null);
 const photos=()=>own(items.filter(x=>!x.video&&x.still&&x.state!=="error"));
-const tekler=()=>{ const l=photos(),t=l.filter(x=>!x.toplu); return t.length>1?t:l; }; // kolaj ve şerit, önceki kolajı ya da şeridi içine almaz
-async function blobs(least){ const l=photos(); if(l.length<least) throw new Error("Önce en az "+least+" fotoğraf aç."); const o=[]; for(const [n,q] of l.entries()){ toast("Fotoğraflar hazırlanıyor: "+(n+1)+"/"+l.length); await full(q); o.push(q.blob); } return o; }
-$("pdf").onclick=async()=>{ const kim=cur; let l; try{ l=await blobs(1); }catch(e){ return toast(e.message); } job("PDF hazırlanıyor",async(it,say)=>{ give(await AracMedya.pdf(l,say,+val("pdfb")*1e6),stem(it)+".pdf"); return l.length+" sayfalık PDF hazır."; },false,false,kim); };
-$("slide").onclick=async()=>{ const kim=cur; let l; const ornek=photos().every(i=>i.ornek); const [W,H]=document.querySelector("[name=ssize2]:checked").value.split("x").map(Number),sec=+document.querySelector("[name=ssec]:checked").value; try{ l=await blobs(2); if(l.length>40) throw new Error("En çok 40 fotoğraf kullanabilirsin."); }catch(e){ return toast(e.message); }
-  job("Slayt hazırlanıyor",async(it,say)=>{ const q=await AracMedya.slideshow(l,{W,H,sec,zoom:true},say,alive1); newClip(q,"slayt","Slayt videosu hazır.",{ornek}); },true,false,kim); };
-$("wav").onclick=()=>job("Ses ayrılıyor",async(it,say)=>{ const b=await AracMedya.audio(it.file,it.start||0,it.end||it.dur,say); give(b,stem(it)+"-ses.wav"); return "Ses dosyası hazır."; });
+$("pdf").onclick=async()=>{ const kim=cur; let l,soz; try{ ({blob:l,soz}=await Toplu.topla("pdf")); }catch(e){ return toast(e.message); } job("PDF hazırlanıyor",async(it,say)=>{ give(await AracMedya.pdf(l,say,+val("pdfb")*1e6),stem(it)+".pdf"); return l.length+" sayfalık PDF hazır."+soz; },false,false,kim); };
+$("slide").onclick=async()=>{ const kim=cur; let l,soz,ornek; const [W,H]=document.querySelector("[name=ssize2]:checked").value.split("x").map(Number),sec=+document.querySelector("[name=ssec]:checked").value; try{ const q=await Toplu.topla("slayt"); l=q.blob; soz=q.soz; ornek=q.l.every(i=>i.ornek); }catch(e){ return toast(e.message); }
+  job("Slayt hazırlanıyor",async(it,say)=>{ const q=await AracMedya.slideshow(l,{W,H,sec,zoom:true},say,alive1); newClip(q,"slayt","Slayt videosu hazır."+soz,{ornek}); },true,false,kim); };
+$("wav").onclick=()=>job("Ses ayrılıyor",async(it,say)=>{ const [f,x,y]=it.speed!==1?span(it):[it.file,it.start||0,it.end||it.dur],b=await AracMedya.audio(f,x,y,say); /* hız değiştiyse işlenmiş videonun sesi */ give(b,stem(it)+"-ses.wav"); return "Ses dosyası hazır."; });
 document.querySelectorAll("[data-size]").forEach(b=>b.onclick=async()=>{ const it0=cur,[W,H]=b.dataset.size.split("x").map(Number),fill=document.querySelector("[name=fill]:checked").value; try{ await full(it0); }catch{ return; } if(cur!==it0) return;
   job("Boyut ayarlanıyor",async it=>{ const q=await createImageBitmap(it.blob),c=AracFoto.fit(q,W,H,fill); q.close(); await handOver(c,stem(it)+"-"+b.dataset.size+".png",{tip:b.textContent+" boyutu hazır: "+W+"×"+H+"."}); }); });
 // Düzenlenmiş fotoğraftan yeni bir fotoğraf yapar
@@ -986,6 +1075,7 @@ const remake=(id,text,suf,make,tip)=>$(id).onclick=()=>{ if(!jobbing&&id!=="mirG
 remake("haze","Sis azaltılıyor","-pussuz",c=>AracFoto2.dehaze(c,+val("pusk")),"Sis azaltıldı. Karşılaştırmak için Öncesi düğmesine dokun.");
 remake("perGo","Perspektif düzeltiliyor","-duz",c=>+$("perD").value||+$("perY").value?AracFoto2.perspektif(c,$("perD").value/100,$("perY").value/100):{ayni:"Önce çubuklardan birini kaydır."},"Perspektif düzeldi. Karşılaştırmak için Öncesi düğmesine dokun.");
 $("imzGo").onclick=()=>fresh(()=>job("İmza ayrılıyor",async it=>{ await handOver(AracFoto2.imza(smaller(await done1(it),2400),val("imzR")),stem(it)+"-imza.png",{asis:true,tip:"İmza hazır. İndirince saydam PNG olur."},"png"); }));
+remake("onarGo","Eski fotoğraf onarılıyor","-onarildi",async c=>{ const cz=$("onarC").checked,F=cz?await AI.faces(smaller(c,1000)).catch(()=>[]):[],r=AracEski.onar(c,{cizik:cz,yuzler:F}); return r.soldu||r.cizik?c:{ayni:"Solma ya da ince çizik bulunamadı. Kalan izler için Nesne sil aracını dene."}; },"Fotoğraf onarıldı. Karşılaştırmak için Öncesi düğmesine dokun.");
 remake("duoGo","Renkler uygulanıyor","-iki-renk",c=>AracFoto2.duo(c,...val("duo").split(",")),"İki renkli fotoğraf hazır.");
 remake("tiltGo","Maket görünümü hazırlanıyor","-minyatur",c=>AracFoto2.tilt(c,+val("tiltY"),.12,1),"Maket görünümü hazır.");
 remake("mirGo","Ayna hazırlanıyor","-ayna",c=>AracFoto2.mirror(c,val("mir")),"Ayna hazır.");
@@ -1011,8 +1101,8 @@ for(const n of ["kayN","kayO","kayD"]) document.querySelectorAll(`[name=${n}]`).
 handBack("kayGo",()=>"k"+kayAyar(),"Kareler hazırlanıyor",async it=>{ const o=[]; for(const [n,q] of AracPaylas.kaydir(await done1(it),...kayAyar()).entries()) o.push(new File([await toBlob(q)],`${stem(it)}-kare-${n+1}.jpg`,{type:"image/jpeg"})); return o; });
 let dijOto=$("dijT").value=AracPaylas.bugun(); $("dijT").onchange=e=>e.target.value=AracPaylas.tarihSade(e.target.value);
 remake("dijGo","Görünüm hazırlanıyor","-dijital",c=>AracPaylas.dijital(c,{flas:val("dijF")==="1",tarih:$("dijT").value}),"Eski makine görünümü hazır.");
-$("serGo").onclick=async()=>{ const l=tekler().slice(0,4),isci=cur; if(l.length<2) return toast("Önce en az 2 fotoğraf aç."); if(jobbing) return; toast("Fotoğraflar hazırlanıyor"); try{ for(const q of l) await full(q); }catch(e){ return toast(e.message); } // iş kuyruğunun dışında beklenir, içinde beklenirse kilitlenir
-  job("Şerit hazırlanıyor",async it=>{ const b=[]; try{ for(const q of l) b.push(await createImageBitmap(q.blob)); const c=AracPaylas.serit(b,{kagit:val("serK"),gri:val("serR")==="gri",not:$("serT").value}); addFiles([new File([await toBlob(c)],"fotograf-seridi.jpg",{type:"image/jpeg"})],{...CLEAN},{made:true,toplu:true,isci:it,ornek:l.every(q=>q.ornek),tip:"Fotoğraf şeridi hazır."}); hazirSil(); }finally{ b.forEach(q=>q.close()); } },false,false,isci); };
+$("serGo").onclick=async()=>{ const isci=cur; let l,B,soz; if(jobbing) return; try{ ({l,blob:B,soz}=await Toplu.topla("serit")); }catch(e){ return toast(e.message); } // iş kuyruğunun dışında beklenir, içinde beklenirse kilitlenir
+  job("Şerit hazırlanıyor",async it=>{ const b=[]; try{ for(const q of B) b.push(await createImageBitmap(q)); const c=AracPaylas.serit(b,{kagit:val("serK"),gri:val("serR")==="gri",not:$("serT").value}); addFiles([new File([await toBlob(c)],"fotograf-seridi.jpg",{type:"image/jpeg"})],{...CLEAN},{made:true,toplu:true,isci:it,ornek:l.every(q=>q.ornek),tip:"Fotoğraf şeridi hazır."+soz}); hazirSil(); }finally{ b.forEach(q=>q.close()); } },false,false,isci); };
 // Öncesi tarafı ekrandaki Öncesi ile aynıdır, yalnızca gizlenen yerler ve yüzler burada da kapalı tutulur
 const gorunur=i=>iz({...i.set,face:START.face})!==iz(START)||i.set.face==="sharp"||!!i.text.t||!!i.deco.wm||i.deco.frame!=="none"||!!i.wipe.length; // gizleme ve çıkartma öncesinde de durur, fark sayılmaz
 async function onceki(it,yeter){ if(it.once&&!degisti(it)&&plain(it.geo)) return createImageBitmap(await (await fetch(it.once)).blob()); if(!yeter&&!gorunur(it)) throw new Error(degisti(it)?"Çıkartma ve gizleme öncesinde de durur. Önce renk, netlik gibi görünen bir değişiklik yap.":"Önce fotoğrafta bir değişiklik yap, sonra buraya dön."); const S=it.still,p=place(it.mark.s.length?censor(S,S.width,S.height,it.mark):S,S.width,S.height,it.geo),F=await veil(it); const g=F.length?hideFaces(p,p.width,p.height,F,it.set.face):p; return cikartmali(it,g); }
@@ -1020,14 +1110,14 @@ $("onGo").onclick=()=>fresh(()=>job("Video hazırlanıyor",async(it,say)=>{ cons
 // Video araçları: sonuç yeni bir video olarak açılır, Kaydet ve İndir ile alınır
 let halted=false; const alive1=()=>!halted; $("halt").onclick=()=>{ halted=true; $("halt").hidden=true; };
 const newClip=(q,name,tip,ek)=>{ addFiles([new File([q.blob],name+"."+q.ext,{type:q.blob.type.split(";")[0]})],{...CLEAN},{made:true,sonuc:true,asis:true,len:q.dur,tip,...ek}); };
-const clipJob=(text,suf,tip,make)=>job(text,async(it,say)=>newClip(await make(it,say),stem(it)+suf,tip),true,true);
+const clipJob=(text,suf,tip,make,ek)=>job(text,async(it,say)=>newClip(await make(it,say),stem(it)+suf,tip,ek),true,true);
 const oynandi=i=>degisti(i)||!plain(i.geo)||i.speed!==1||i.mute;
 const clip=i=>{ const ok=i.out&&!i.dirty,ad=i===cur?"Bu videoda":i.file.name+" videosunda"; if(i.mark.s.length&&!ok) throw new Error(ad+" gizlenen yer var. Önce o videoda İşle düğmesine dokun."); if(!ok&&(oynandi(i)||i.start>.05||i.end<i.dur-.05)) throw new Error(ad+" işlenmemiş değişiklik var. Önce o videoda İşle düğmesine dokun."); return ok?new File([i.blob],i.file.name,{type:i.blob.type}):i.file; };
 const span=i=>oynandi(i)?[clip(i),0,i.used?.len||i.dur]:[i.file,i.start||0,i.end||i.dur]; // değişiklik varsa işlenmiş video, yoksa özgünü
 $("revGo").onclick=()=>clipJob("Video ters çevriliyor","-geri","Geriye oynayan video hazır.",async(it,say)=>{ const [f,a,b]=span(it); return AracVideo2.reverse(f,a,b,{},say,alive1); });
-$("boomGo").onclick=()=>clipJob("Video hazırlanıyor","-bumerang","İleri geri oynayan video hazır.",async(it,say)=>{ const [f,a]=span(it); return AracVideo2.boomerang(f,a,{},say,alive1); });
+$("boomGo").onclick=()=>clipJob("Video hazırlanıyor","-bumerang","İleri geri oynayan video hazır.",async(it,say)=>{ const [f,a,b]=span(it); return AracVideo2.boomerang(f,a,b,{},say,alive1); });
 $("dikGo").onclick=()=>{ const [W,H]=val("dikB").split("x").map(Number),kirp=val("dikD")==="crop"; clipJob("Video hazırlanıyor","-dik","Videon hazır.",async(it,say)=>AracVideo2.reshape(clip(it),{W,H,kirp},say,alive1)); };
-$("mergeGo").onclick=()=>{ const l=items.filter(i=>i.video&&i.w); if(l.length<2) return toast("Önce en az 2 video aç."); if(l.length>10) return toast("En çok 10 video birleştirebilirsin."); clipJob("Videolar birleştiriliyor","-birlesik","Birleştirilmiş video hazır.",async(it,say)=>AracVideo2.merge(l.map(clip),{},say,alive1)); };
+$("mergeGo").onclick=()=>{ const l=own(items.filter(i=>i.video&&i.w)).filter(i=>!i.kay?.every(u=>items.some(q=>q.url===u))); /* parçaları hâlâ açık olan birleştirme ikinci kez girmez */ if(l.length<2) return toast("Önce en az 2 video aç."); if(l.length>10) return toast("En çok 10 video birleştirebilirsin."); clipJob("Videolar birleştiriliyor","-birlesik","Birleştirilmiş video hazır.",async(it,say)=>AracVideo2.merge(l.map(clip),{},say,alive1),{kay:l.map(i=>i.url)}); };
 $("musicGo").onclick=()=>$("musicFile").click(); $("musicFile").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; const vol=$("mvol").value/100,orig=$("ovol").value/100; clipJob("Müzik ekleniyor","-muzikli","Müzikli video hazır.",async(it,say)=>AracVideo2.music(clip(it),f,{vol,orig},say,alive1)); };
 /* Belge tarama */
 let quad=null; function drawQuad(){ $("scanBox").querySelector("polygon").setAttribute("points",quad.map(p=>p[0]*100+","+p[1]*100).join(" ")); document.querySelectorAll("[data-q]").forEach(b=>{ const p=quad[b.dataset.q]; b.style.left=p[0]*100+"%"; b.style.top=p[1]*100+"%"; }); }
@@ -1036,19 +1126,19 @@ document.querySelectorAll("[data-q]").forEach(b=>{ const n=+b.dataset.q,put=(x,y
   b.onpointerdown=e=>{ e.preventDefault(); b.focus(); if(e.isTrusted) b.setPointerCapture(e.pointerId); const f=$("scanBox").getBoundingClientRect(),dx=e.clientX-quad[n][0]*f.width,dy=e.clientY-quad[n][1]*f.height; b.onpointermove=p=>put((p.clientX-dx)/f.width,(p.clientY-dy)/f.height); b.onpointerup=b.onpointercancel=()=>b.onpointermove=null; };
   b.onkeydown=e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!d) return; e.preventDefault(); put(quad[n][0]+d[0]*.005,quad[n][1]+d[1]*.005); }; });
 $("scanNo").onclick=()=>$("scan").close();
-$("scanOk").onclick=()=>{ const q=quad.map(p=>[...p]),mode=document.querySelector("[name=dmode]:checked").value; $("scan").close(); job("Belge düzeltiliyor",async it=>{ const src=cikartmali(it,await original(it)); await breathe(); await handOver(AracFoto.flatten(src,q,mode),stem(it)+"-belge.png",{tip:"Belge hazır. İstersen PDF olarak da indirebilirsin."}); }); };
+$("scanOk").onclick=()=>{ if(jobbing) return toast("Önceki işlem sürüyor. Bitince tekrar dene."); const q=quad.map(p=>[...p]),mode=document.querySelector("[name=dmode]:checked").value; $("scan").close(); job("Belge düzeltiliyor",async it=>{ const src=cikartmali(it,await original(it)); await breathe(); await handOver(AracFoto.flatten(src,q,mode),stem(it)+"-belge.png",{tip:"Belge hazır. İstersen PDF olarak da indirebilirsin."}); }); };
 
 /* Araçlar: vesikalık, ürün fotoğrafı, GIF */
 let jobbing=false;
-function job(text,fn,stop,now,kim=cur){ if(jobbing){ $("msg").textContent="Önceki işlem sürüyor. Bitince tekrar dene."; return; } const it=job.it=kim; job.arac=kim===cur?tool:null; const say=(m,bad)=>{ it.say={m,bad}; if(it===cur){ $("msg").className=bad?"err":""; $("msg").textContent=m; } }; jobbing=true; halted=false; if(kim===cur) setBrush(false); say(text); let run=null; if(now){ $("halt").hidden=false; run=fn(it,say); run.catch(()=>{}); } // iPhone sesi yalnızca dokunuş anında açar
+function job(text,fn,stop,now,kim=cur){ if(jobbing){ $("msg").textContent="Önceki işlem sürüyor. Bitince tekrar dene."; return; } const it=job.it=kim; job.arac=kim===cur?tool:null; job.giz=gizIz(it); const say=(m,bad)=>{ it.say={m,bad}; if(it===cur){ $("msg").className=bad?"err":""; $("msg").textContent=m; } }; jobbing=true; halted=false; if(kim===cur) setBrush(false); say(text); let run=null; if(now){ $("halt").hidden=false; run=fn(it,say); run.catch(()=>{}); } // iPhone sesi yalnızca dokunuş anında açar
   chain=chain.then(async()=>{ say(text); $("halt").hidden=!stop; try{ const end=await (run||fn(it,say)); it.say=typeof end==="string"?{m:end}:null; render(it); }catch(e){ console.error(e); say(e.message||String(e),true); } finally{ jobbing=false; $("halt").hidden=true; } }); }
 // Fotoğrafın filtresiz, tam boy hali. Yalnızca kırpma, döndürme ve silinen nesneler uygulanır.
 const veiled=it=>["pixel","blur","black"].includes(it.set.face);
 const veil=async it=>veiled(it)?(await scene(it,{...it.set,bg:"none",clr:0})).faces:[];
 async function clean1(it,c,w,h){ const q=await wipe(it,c,w,h,()=>true)||c,p=place(it.mark.s.length?censor(q,w,h,it.mark):q,w,h,it.geo),F=await veil(it); return F.length?hideFaces(p,p.width,p.height,F,it.set.face):p; }
 const cikartmali=(it,c)=>it.deco.st.length?stamp(c,c.width,c.height,decoOf({text:newText(),deco:{frame:"none",st:it.deco.st}})):c; // çıkartmayla kapatılan yer belgede ve üründe de kapalı kalır
-async function original(it){ if(open1.it===it){ const w=open1.base.width,h=open1.base.height,[c,x]=newCanvas(w,h); x.drawImage(open1.base,0,0); return clean1(it,c,w,h); } let b; try{ b=await createImageBitmap(it.file); }catch{ throw new Error("Bu dosya açılamadı."); }
-  const k=Math.min(1,Math.sqrt(PHOTO_MAX/(b.width*b.height))),w=Math.max(1,Math.round(b.width*k)),h=Math.max(1,Math.round(b.height*k)),[c,x]=newCanvas(w,h); x.fillStyle="#fff"; x.fillRect(0,0,w,h); x.drawImage(b,0,0,w,h); b.close(); return clean1(it,c,w,h); }
+async function original(it){ if(open1.it===it){ const w=open1.base.width,h=open1.base.height,[c,x]=newCanvas(w,h); x.drawImage(open1.base,0,0); const r=await clean1(it,c,w,h); c.width=c.height=1; return r; } let b; try{ b=await resimAc(it.file,PHOTO_MAX); }catch{ throw new Error("Bu dosya açılamadı."); }
+  const k=Math.min(1,Math.sqrt(PHOTO_MAX/(b.width*b.height))),w=Math.max(1,Math.round(b.width*k)),h=Math.max(1,Math.round(b.height*k)),[c,x]=newCanvas(w,h); x.fillStyle="#fff"; x.fillRect(0,0,w,h); x.drawImage(b,0,0,w,h); b.close(); const r=await clean1(it,c,w,h); c.width=c.height=1; return r; }
 const smaller=(c,n)=>place(c,c.width,c.height,newGeo(),undefined,Math.min(1,n/Math.max(c.width,c.height)));
 const alphaOf=m=>{ const d=m.getContext("2d").getImageData(0,0,m.width,m.height).data,w=m.width,h=m.height; return (x,y)=>d[((clamp(y|0,0,h-1))*w+clamp(x|0,0,w-1))*4+3]; };
 // Kişiyi veya ürünü temiz keser: kenara karışmış eski zemin rengini tahmin edip çıkarır. c: görüntü, m: maske
@@ -1069,7 +1159,7 @@ const VB={"50x60":{w:50,h:60,em:11.9,lo:24.5,hi:31,r:[2,1,12],a:[3,4,8]},"35x45"
 const vbYaz=()=>{ const v=VB[vbSec()]; for(const b of document.querySelectorAll("[data-sheet]")){ const [c,r]=b.dataset.sheet==="a4"?v.a:v.r; b.textContent=(b.dataset.sheet==="a4"?"A4":"10×15")+" baskı, "+c*r+" adet"; } }; document.querySelectorAll("[name=vbo]").forEach(r=>r.onchange=vbYaz);
 async function makePassport(it,say,vb="50x60",beyaz=true){ const B=VB[vb];
   if(veiled(it)) throw new Error("Vesikalık için önce Yüz sekmesinde yüz gizlemeyi kapat.");
-  const src=await original(it),small=smaller(src,1400); say("Yüz aranıyor");
+  const src=cikartmali(it,await original(it)),small=smaller(src,1400); say("Yüz aranıyor");
   const F=(await AI.faces(small)).sort((a,b)=>b.w*b.h-a.w*a.h); if(!F.length) throw new Error("Fotoğrafta yüz bulunamadı. Karşıdan çekilmiş bir fotoğraf seç.");
   if(F.length>1&&F[1].w*F[1].h>F[0].w*F[0].h*.3) throw new Error("Fotoğrafta birden fazla kişi var. Önce Düzen sekmesinden tek kişi kalacak şekilde kırp.");
   const w=src.width,h=src.height,[a,b,n,m1,m2]=F[0].pts.map(p=>[p[0]*w,p[1]*h]),E=[(a[0]+b[0])/2,(a[1]+b[1])/2],M=[(m1[0]+m2[0])/2,(m1[1]+m2[1])/2],ang=Math.atan2(b[1]-a[1],b[0]-a[0]),em=Math.hypot(M[0]-E[0],M[1]-E[1]),eye=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -1088,57 +1178,62 @@ async function makePassport(it,say,vb="50x60",beyaz=true){ const B=VB[vb];
   return {c,tip:tips.join(" ")||"Vesikalık hazır. Saç kenarlarını ve yüz ölçüsünü kontrol et."};
 }
 const CLEAN={...START,sharp:0,noise:0,color:0,scale:1};
-async function handOver(c,name,more,fmt="jpeg",ayar){ const b=await new Promise(r=>c.toBlob(r,"image/png")); if(!b) throw new Error("Sonuç kaydedilemedi. Bellek yetmemiş olabilir."); const k=job.it,hazir=k?.out&&!k.dirty,kap=k&&!k.video&&!hazir&&k.still&&k.deco.st.length&&!(k.mark.s.length||veiled(k)||k.wipe.length)&&plain(k.geo)?await toBlob(await onceki(k,true)):null,once=kap?URL.createObjectURL(kap):k&&!k.video&&(hazir||!(k.mark.s.length||veiled(k)||k.deco.st.length||k.wipe.length||!plain(k.geo)))?URL.createObjectURL(hazir?k.blob:k.file):null; // gizlenen, silinen ya da kırpılan yer varsa yalnızca işlenmiş hâli gösterilir
-  addFiles([new File([b],name,{type:"image/png"})],{...CLEAN,fmt,...ayar},{made:true,sonuc:true,once,...more}); }
+async function handOver(c,name,more,fmt="jpeg",ayar){ const b=await new Promise(r=>c.toBlob(r,"image/png")); if(!b) throw new Error("Sonuç kaydedilemedi. Bellek yetmemiş olabilir."); const k=job.it,hazir=k?.out&&!k.dirty,kap=k&&!k.video&&!hazir&&k.still&&k.deco.st.length&&!(k.mark.s.length||veiled(k)||k.wipe.length)&&plain(k.geo)?await toBlob(await onceki(k,true)):null,once=kap?URL.createObjectURL(kap):k&&!k.video&&(hazir||!(k.mark.s.length||veiled(k)||k.deco.st.length||k.wipe.length||!plain(k.geo)))?URL.createObjectURL(hazir?k.blob:k.goz||k.file):null; // gizlenen, silinen ya da kırpılan yer varsa yalnızca işlenmiş hâli gösterilir
+  addFiles([new File([b],name,{type:"image/png"})],{...CLEAN,fmt,...ayar},{made:true,sonuc:true,once,tarih:k?.tarih,...more}); }
 const stem=it=>it.file.name.replace(/\.[^.]+$/,"");
 $("passport").onclick=()=>{ if(!jobbing){ kokten(); if(cur.passport) kokten(); } job("Vesikalık hazırlanıyor",async(it,say)=>{ const vb=val("vbo"),{c,tip}=await makePassport(it,say,vb,$("vbz").checked); await handOver(c,stem(it)+"-vesikalik"+(vb==="50x60"?"":"-"+vb)+".png",{tip,dpi:600,passport:true,vb},"jpeg",VB[vb].kb?{kb:VB[vb].kb}:null); }); };
 document.querySelectorAll("[data-sheet]").forEach(b=>b.onclick=async()=>{ if(!jobbing&&!cur.passport) kokten(); const it0=cur; if(it0.passport){ try{ await full(it0); }catch{ return; } if(cur!==it0) return; } job("Baskı sayfası hazırlanıyor",async(it,say)=>{
   const big=b.dataset.sheet==="a4",dpi=big?300:600,mm=dpi/25.4,[PW,PH]=big?[210,297]:[150,100],vb=it.passport?it.vb||"50x60":val("vbo"),{w:VW,h:VH}=VB[vb],[cols,rows,g]=big?VB[vb].a:VB[vb].r; let one,tip="";
-  if(it.passport){ if(!it.blob||it.state!=="done"||it.dirty) throw new Error("Vesikalık henüz hazır değil, bitince tekrar dene."); one=await createImageBitmap(it.blob); } else ({c:one,tip}=await makePassport(it,say,vb,$("vbz").checked));
+  if(it.passport){ if(!it.blob||it.state!=="done"||it.dirty) throw new Error("Vesikalık henüz hazır değil, bitince tekrar dene."); one=await createImageBitmap(it.blob); if(Math.abs(one.width*VH/(one.height*VW)-1)>.015){ one.close(); throw new Error("Vesikalık kırpılmış ya da döndürülmüş, baskıda esner. Geri alıp yeniden dene."); } } else ({c:one,tip}=await makePassport(it,say,vb,$("vbz").checked));
   const [c,x]=newCanvas(PW*mm,PH*mm),l=(PW-cols*VW-(cols-1)*g)/2,t=(PH-rows*VH-(rows-1)*g)/2; x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
   for(let i=0;i<cols*rows;i++){ const X=(l+i%cols*(VW+g))*mm,Y=(t+(i/cols|0)*(VH+g))*mm; x.drawImage(one,X,Y,VW*mm,VH*mm); x.strokeStyle="#b5b5b5"; x.lineWidth=Math.max(1,mm*.1); x.strokeRect(X,Y,VW*mm,VH*mm); }
   await handOver(c,stem(it).replace(/-vesikalik(-\d+x\d+)?$/,"")+(big?"-a4-baski.png":"-10x15-baski.png"),{dpi,tip:"Yazdırırken ölçeklemeyi kapat, %100 ya da gerçek boyut seç."+(it.passport?"":" "+tip)}); }); });
-$("product").onclick=()=>{ if(!jobbing) kokten(); urunYap(); }; const urunYap=()=>job("Ürün ayrılıyor",async it=>{
-  const src=cikartmali(it,await original(it)),mask=await AI.subject(smaller(src,1400)); if(!mask) throw new Error("Ürün arka plandan ayrılamadı. Sade zeminde çekilmiş bir fotoğraf dene.");
+$("product").onclick=()=>{ if(!jobbing) kokten(); urunYap(); }; const urunAyar=()=>({boy:val("psize").split("x").map(Number),golge:$("pshadow").checked}),bosalt=(...l)=>{ for(const c of l) c.width=c.height=1; }; // iPhone tuval belleğini geç bırakıyor
+const urunYap=()=>job("Ürün ayrılıyor",async it=>{ const {c,tip}=await urunKes(it,urunAyar()); await handOver(c,stem(it)+"-urun.png",{tip,urun:true}); });
+async function urunKes(it,{boy:[W,H],golge}){ const ham=await original(it),src=cikartmali(it,ham); if(src!==ham) bosalt(ham); try{
+  const kucuk=smaller(src,1400),mask=await AI.subject(kucuk); bosalt(kucuk); if(!mask) throw new Error("Ürün arka plandan ayrılamadı. Sade zeminde çekilmiş bir fotoğraf dene.");
   const A=alphaOf(mask),mw=mask.width,mh=mask.height; let l=mw,t=mh,r=-1,b=-1; for(let y=0;y<mh;y++) for(let x=0;x<mw;x++) if(A(x,y)>100){ l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y); } if(r<0) throw new Error("Ürün arka plandan ayrılamadı.");
-  const edge=l<2||t<2||r>mw-3||b>mh-3,bw=(r-l+1)/mw*src.width,bh=(b-t+1)/mh*src.height,[W,H]=document.querySelector("[name=psize]:checked").value.split("x").map(Number),k=Math.min(W*.84/bw,H*.84/bh),dw=bw*k,dh=bh*k,X=(W-dw)/2,Y=(H-dh)/2;
-  const put=q=>{ const [c,y]=newCanvas(W,H); y.drawImage(q,X-l/mw*src.width*k,Y-t/mh*src.height*k,src.width*k,src.height*k); return c; },p=cutOut(put(src),put(mask));
+  const edge=l<2||t<2||r>mw-3||b>mh-3,bw=(r-l+1)/mw*src.width,bh=(b-t+1)/mh*src.height,k=Math.min(W*.84/bw,H*.84/bh),dw=bw*k,dh=bh*k,X=(W-dw)/2,Y=(H-dh)/2;
+  const put=q=>{ const [c,y]=newCanvas(W,H); y.drawImage(q,X-l/mw*src.width*k,Y-t/mh*src.height*k,src.width*k,src.height*k); return c; },m1=put(mask),p=cutOut(put(src),m1);
   const [c,x]=newCanvas(W,H); x.fillStyle="#fff"; x.fillRect(0,0,W,H);
-  if($("pshadow").checked){ x.save(); x.translate(W/2,Y+dh-dw*.008); x.scale(dw*.54,Math.max(10,dw*.05)); const g=x.createRadialGradient(0,0,0,0,0,1); g.addColorStop(0,"rgba(0,0,0,.42)"); g.addColorStop(.55,"rgba(0,0,0,.2)"); g.addColorStop(1,"rgba(0,0,0,0)"); x.fillStyle=g; x.fillRect(-1,-1,2,2); x.restore(); }
-  x.drawImage(p,0,0); await handOver(c,stem(it)+"-urun.png",{tip:edge?"Ürün fotoğrafın kenarında kesik görünüyor. Daha geniş çekilmiş bir fotoğraf daha iyi olur.":k>1.6?"Fotoğraftaki ürün küçük olduğu için sonuç biraz yumuşak olabilir.":"Ürün fotoğrafı hazır. Kenarları kontrol et."}); });
+  if(golge){ x.save(); x.translate(W/2,Y+dh-dw*.008); x.scale(dw*.54,Math.max(10,dw*.05)); const g=x.createRadialGradient(0,0,0,0,0,1); g.addColorStop(0,"rgba(0,0,0,.42)"); g.addColorStop(.55,"rgba(0,0,0,.2)"); g.addColorStop(1,"rgba(0,0,0,0)"); x.fillStyle=g; x.fillRect(-1,-1,2,2); x.restore(); }
+  x.drawImage(p,0,0); bosalt(p,m1); const acik=veiled(it)&&!(await veil(it)).length; return {c,uyar:edge||k>1.6||acik,tip:(acik?"Fotoğrafta yüz bulunamadığı için gizlenmedi, kontrol et. ":"")+(edge?"Ürün fotoğrafın kenarında kesik görünüyor. Daha geniş çekilmiş bir fotoğraf daha iyi olur.":k>1.6?"Fotoğraftaki ürün küçük olduğu için sonuç biraz yumuşak olabilir.":"Ürün fotoğrafı hazır. Kenarları kontrol et.")};
+  } finally{ bosalt(src); } }
 $("gif").onclick=()=>{ if(ios&&cur.gif?.key===snap(cur)) return give(cur.gif.blob,stem(cur)+"-last-touch.gif"); job("GIF hazırlanıyor",async(it,say)=>{
   const {GIFEncoder,quantize,applyPalette}=await import("./gifenc.esm.js").catch(()=>{ throw new Error("GIF parçası yüklenemedi. İnternete bağlanıp tekrar dene."); }),e=getEngine(),v=document.createElement("video"); v.muted=true; v.playsInline=true; v.preload="auto"; v.src=it.url; v.load();
   try{
     if(v.readyState<2){ let gec; await Promise.race([once(v,"loadeddata"),new Promise((_,j)=>gec=setTimeout(()=>j(new Error("Video açılamadı. Bir kez daha dene.")),20000))]); clearTimeout(gec); } const g={...it.geo},[w,h]=dims(it),k=Math.min(1,480/Math.max(w,h)),from=it.start||0,len=Math.min(8*it.speed,Math.max(.1,(it.end||it.dur)-from)),FPS=10,n=Math.max(1,Math.floor((isFinite(len)?len:8)/it.speed*FPS)),set={...it.set,scale:1},text=decoOf(it),mark=JSON.parse(JSON.stringify(it.mark)),cb={},buf=document.createElement("canvas"),gif=GIFEncoder(); let c=null,x,made=0;
-    for(let i=0;i<n;i++){ const t=Math.min(from+i/FPS*it.speed,(it.dur||1e9)-.02); if(Math.abs(v.currentTime-t)>.001){ const s=once(v,"seeked"); v.currentTime=t; let lim; const ok=await Promise.race([s.then(()=>1),new Promise(r=>lim=setTimeout(r,4000))]); clearTimeout(lim); if(!ok) break; }
-      place(censor(v,it.w,it.h,mark,cb),it.w,it.h,g,buf,k); const W=buf.width,H=buf.height; e.frame(buf,W,H,W,H,set,[...it.levels.slice(0,3),0]); if(!c) [c,x]=(()=>{ const q=Object.assign(document.createElement("canvas"),{width:W,height:H}); return [q,q.getContext("2d",{willReadFrequently:true})]; })(); if(hasDeco(text)) stamp(e.canvas,W,H,text,c); else x.drawImage(e.canvas,0,0);
+    for(let i=0;i<n;i++){ if(!alive1()) throw new Error("Durduruldu"); const t=Math.min(from+i/FPS*it.speed,(it.dur||1e9)-.02); if(Math.abs(v.currentTime-t)>.001){ const s=once(v,"seeked"); v.currentTime=t; let lim; const ok=await Promise.race([s.then(()=>1),new Promise(r=>lim=setTimeout(r,4000))]); clearTimeout(lim); if(!ok) break; }
+      place(censor(v,it.w,it.h,mark,cb),it.w,it.h,g,buf,k); const W=buf.width,H=buf.height; e.frame(buf,W,H,W,H,set,[...it.levels.slice(0,3),0]); if(!c) [c,x]=(()=>{ const q=Object.assign(document.createElement("canvas"),{width:W,height:H}); return [q,q.getContext("2d",{willReadFrequently:true})]; })(); if(hasDeco(text)) stamp(e.canvas,W,H,text,c,t); else x.drawImage(e.canvas,0,0);
       const d=c.getContext("2d").getImageData(0,0,W,H).data,pal=quantize(d,256); gif.writeFrame(applyPalette(d,pal),W,H,{palette:pal,delay:1000/FPS}); made++; say("GIF hazırlanıyor: %"+Math.round((i+1)/n*100)); await breathe(); }
     if(!made) throw new Error("Videodan kare okunamadı."); gif.finish(); const blob=new Blob([gif.bytes()],{type:"image/gif"}); it.gif={blob,key:snap(it)}; if(!ios) give(blob,stem(it)+"-last-touch.gif"); return `${ios?"İndirmek için GIF yap düğmesine bir kez daha dokun. ":""}GIF hazır: ${(made/FPS).toLocaleString("tr")} saniye, ${blob.size<1e6?Math.ceil(blob.size/1024)+" KB":(blob.size/1048576).toLocaleString("tr",{maximumFractionDigits:1})+" MB"}.`;
-  } finally{ v.removeAttribute("src"); v.load(); } }); };
+  } finally{ v.removeAttribute("src"); v.load(); } },true); };
 
 /* Videodan kare ve kolaj */
 function give(blob,name){ const f=new File([blob],name,{type:blob.type}); if(ios&&navigator.canShare?.({files:[f]})) return navigator.share({files:[f]}).catch(e=>{ if(e.name==="AbortError") return; toast("Hazır.","İndir",()=>shareNow([f])); clearTimeout(tt); }); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); toast(SAVED); }
 $("grab").onclick=()=>{ const v=$("after").querySelector("video"); if(!v) return; if(v.readyState<2) return toast("Video daha açılmadı. Önce Oynat düğmesine dokun."); const c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext("2d").drawImage(v,0,0);
   const n=cur.file.name.replace(/\.[^.]+$/,""); c.toBlob(b=>give(b,`${n}-kare-${v.currentTime.toFixed(1)}.png`),"image/png"); };
 $("studyoAc").onclick=()=>$("studio").click();
-let studyoAd=""; $("studio").onclick=async()=>{ const it=cur; try{ await full(it); }catch{ return; } if(it!==cur||$("work").hidden) return; const n=studyoAd=it.file.name.replace(/\.[^.]+$/,"")+"-stüdyo.png";
-  Studio.open(it.blob,(b,clear)=>{ // sonuç zaten işlendi, ikinci kez keskinleştirme
-    addFiles([new File([b],n,{type:"image/png"})],{...START,sharp:0,noise:0,color:0,scale:1},{made:true,...(clear?{asis:true,tip:"Saydam zemin korunuyor. İndirince PNG olur."}:{})});
+let studyoAd="",studyoOlcu=null; $("studio").onclick=async()=>{ const it=cur; try{ await full(it); }catch{ return; } if(it!==cur||$("work").hidden) return; const n=studyoAd=it.file.name.replace(/\.[^.]+$/,"")+"-stüdyo.png";
+  const ves=it.passport&&{passport:true,vb:it.vb},[VW,VH,kb]=[it.W,it.H,it.set.kb],ol=studyoOlcu={dpi:it.dpi&&it.dpi*it.W/it.from[0],tarih:it.tarih}; // baskı ölçüsü: Stüdyo fotoğrafı küçültürse nokta sayısı da aynı oranda düşer
+  Studio.open(it.blob,async(b,clear,w,h,k)=>{ // sonuç zaten işlendi, ikinci kez keskinleştirme
+    const dpi=ol.dpi&&ol.dpi*k,ayni=ves&&w===VW&&h===VH; b=await AracMedya.damga(b,dpi,ol.tarih,w,h);
+    addFiles([new File([b],ayni?n:n.replace("-vesikalik","-vesika"),{type:"image/png"})],{...START,sharp:0,noise:0,color:0,scale:1,...(dpi&&!clear?{fmt:"jpeg",kb:ayni?kb:0}:{})},{made:true,soy:it.soy,giz:gizIz(it),dpi,tarih:ol.tarih,...(ayni?ves:{}),...(clear?{asis:true,tip:"Saydam zemin korunuyor. İndirince PNG olur."}:{})});
   },()=>yarimSor(0)).catch(e=>{ $("msg").textContent="Stüdyo açılamadı. Tekrar dene."; console.error(e); }); };
 let gluing=false; $("makeCollage").onclick=async()=>{ if(gluing) return; gluing=true; const t=Date.now(); try{ await collage(); } finally{ setTimeout(()=>gluing=false,Math.max(0,500-(Date.now()-t))); } }; // ilk dokunuştan sonraki yarım saniye çift dokunuş sayılır
 async function collage(){
-  const isci=cur,src=tekler().slice(0,9); if(src.length<2) return toast("Önce en az 2 fotoğraf aç."); toast("Kolaj hazırlanıyor"); try{ for(const q of src) await full(q); }catch(e){ return toast(e.message); } const kind=document.querySelector("[name=clay]:checked").value,G=24,n=src.length,R=[]; let W,H;
+  const isci=cur; let src,B,soz; try{ ({l:src,blob:B,soz}=await Toplu.topla("kolaj")); }catch(e){ return toast(e.message); } const kind=document.querySelector("[name=clay]:checked").value,G=24,n=src.length,R=[]; let W,H;
   const ar=src.map(q=>q.W/q.H);
   if(kind==="grid"){ const cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols); W=2400; const ch=(W-G*(cols+1))/cols; H=Math.round(G+rows*(ch+G));
     for(let i=0;i<n;i++){ const row=i/cols|0,m=Math.min(cols,n-row*cols),cw=(W-G*(m+1))/m; R.push([G+(i-row*cols)*(cw+G),G+row*(ch+G),cw,ch]); } }
   else{ const row=kind==="row",sum=ar.reduce((a,b)=>a+(row?b:1/b),0),S=Math.min(row?1200:1600,(4000-G*(n+1))/sum); let p=G;
     for(const a of ar){ const l=S*(row?a:1/a); R.push(row?[p,G,l,S]:[G,p,S,l]); p+=l+G; } W=Math.round(row?p:S+2*G); H=Math.round(row?S+2*G:p); }
   const c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,W,H); x.imageSmoothingQuality="high";
-  for(let i=0;i<n;i++){ const b=await createImageBitmap(src[i].blob),[l,t,w,h]=R[i],k=Math.max(w/b.width,h/b.height),sw=w/k,sh=h/k; x.drawImage(b,(b.width-sw)/2,(b.height-sh)/2,sw,sh,l,t,w,h); b.close(); }
+  for(let i=0;i<n;i++){ const b=await createImageBitmap(B[i]),[l,t,w,h]=R[i],k=Math.max(w/b.width,h/b.height),sw=w/k,sh=h/k; x.drawImage(b,(b.width-sw)/2,(b.height-sh)/2,sw,sh,l,t,w,h); b.close(); }
   // Fotoğraflar zaten işlendi, kolajı ikinci kez keskinleştirme
-  let b; try{ b=await toBlob(c); }catch(e){ return toast(e.message); } addFiles([new File([b],"kolaj.jpg",{type:"image/jpeg"})],{...START,sharp:0,noise:0,color:0,scale:1},{made:true,toplu:true,isci,ornek:src.every(q=>q.ornek),tip:"Kolaj hazır."}); hazirSil();
+  let b; try{ b=await toBlob(c); }catch(e){ return toast(e.message); } addFiles([new File([b],"kolaj.jpg",{type:"image/jpeg"})],{...START,sharp:0,noise:0,color:0,scale:1},{made:true,toplu:true,isci,ornek:src.every(q=>q.ornek),tip:"Kolaj hazır."+soz}); hazirSil();
 };
-$("clear").onclick=()=>{ cur.set={...START,...(cur.made?{fmt:cur.set.fmt}:{})}; cur.geo=newGeo(); cur.text=newText(); cur.deco={frame:"none",st:[]}; cur.mark={kind:"pixel",s:[]}; cur.wipe=[]; cur.speed=1; cur.mute=false; if(cur.end){cur.start=0;cur.end=cur.dur} changed(); };
+$("clear").onclick=()=>{ cur.set={...START,...(cur.made?{fmt:cur.set.fmt}:{})}; cur.geo=newGeo(); cur.text=newText(); cur.deco={frame:"none",st:[]}; cur.mark={kind:"pixel",s:[]}; cur.wipe=[]; cur.zy=undefined; cur.speed=1; cur.mute=false; if(cur.end){cur.start=0;cur.end=cur.dur} changed(); };
 function edited(){ const it=cur; it.say=null; showOrig(false); log(it); calm(it); if(it.video){ if(it.out) it.dirty=true; render(it); preview(it); } else soon(it); }
 $("rotate").onclick=()=>{ const g=cur.geo; kadraj(cur,{r:(g.r+1)%4,f:g.f,a:g.a,x:Math.max(0,1-g.y-g.h),y:g.x,w:g.h,h:g.w}); edited(); };
 $("flip").onclick=()=>{ const g=cur.geo; kadraj(cur,{...g,a:-g.a||0,r:(4-g.r)%4,f:g.f?0:1,x:Math.max(0,1-g.x-g.w)}); edited(); };
@@ -1172,12 +1267,12 @@ function corner(c,px,py){ // karşı köşe sabit kalır
   Object.assign(crop,{w,h,x:L?ax-w:ax,y:T?ay-h:ay}); drawBox();
 }
 $("box").onpointerdown=e=>{
-  e.preventDefault(); $("box").setPointerCapture(e.pointerId);
+  e.preventDefault(); if($("box").onpointermove&&!e.isPrimary) return; $("box").setPointerCapture(e.pointerId);
   const c=e.target.dataset.c,r=$("cropper").getBoundingClientRect(),at=q=>[(q.clientX-r.left)/r.width,(q.clientY-r.top)/r.height];
   const [sx,sy]=at(e),{x,y}=crop;
-  $("box").onpointermove=q=>{ if(!crop) return; const [px,py]=at(q);
+  $("box").onpointermove=q=>{ if(!crop||q.pointerId!==e.pointerId) return; const [px,py]=at(q);
     if(c) corner(c,px,py); else{ crop.x=clamp(x+px-sx,0,1-crop.w); crop.y=clamp(y+py-sy,0,1-crop.h); drawBox(); } };
-  $("box").onpointerup=$("box").onpointercancel=()=>$("box").onpointermove=null;
+  $("box").onpointerup=$("box").onpointercancel=q=>{ if(q.pointerId===e.pointerId) $("box").onpointermove=null; };
 };
 $("box").onkeydown=e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key],c=e.target.dataset.c; if(!d||!c) return;
   e.preventDefault();
@@ -1233,8 +1328,8 @@ document.querySelectorAll(".compare").forEach(c=>{ // iPhone kaydırıcıyı yal
 /* Telefon ana ekranı: her kart doğru dosyayı seçtirir, ilgili sekmeyi açar ve işi başlatır */
 let want=null,picking=false; $("file").addEventListener("cancel",()=>picking=false); const press=id=>()=>$(id).click();
 const GO={net:{tab:"net",set:{sharp:.5,noise:.25,scale:2}},yuz:{tab:"yuz"},renk:{tab:"renk"},video:{tab:"duzen",v:1},pus:{tab:"arac",tool:"pus",run:press("haze")},bulanik:{tab:"arka",set:{bg:"blur"}},sicak:{tab:"renk",set:{...PRESETS["Sıcak"]}},gizle:{tab:"yuz",set:{face:"pixel"}},sil:{tab:"arac",tool:"sil",run:()=>setBrush("wipe")},
-  vesika:{tab:"arac",tool:"vesika",run:press("passport")},urun:{tab:"arac",tool:"urun",run:press("product")},renkli:{tab:"renk",set:{clr:1}},isik:{tab:"renk",set:{lt:.6}},arka:{tab:"arka",set:{bg:"clear"}},goz:{tab:"yuz",set:{eye:.7}},gif:{tab:"arac",tool:"gif",v:1},belge:{tab:"arac",tool:"belge",run:()=>$("doc").click()},cizim:{tab:"arac",tool:"efekt",set:{art:1}},araclar:{tab:"arac"},sabit:{tab:"arac",tool:"sabit",v:1,set:{stab:true}}};
-function ask(w){ want=w; const f=$("file"); f.multiple=!w?.run; f.accept=w?(w.v?"video/*":"image/*"):"image/*,video/*"; picking=true; f.click(); }
+  vesika:{tab:"arac",tool:"vesika",run:press("passport")},urun:{tab:"arac",tool:"urun",cok:true,run:press("product")},renkli:{tab:"renk",set:{clr:1}},isik:{tab:"renk",set:{lt:.6}},arka:{tab:"arka",set:{bg:"clear"}},goz:{tab:"yuz",set:{eye:.7}},gif:{tab:"arac",tool:"gif",v:1},belge:{tab:"arac",tool:"belge",run:()=>$("doc").click()},cizim:{tab:"arac",tool:"efekt",set:{art:1}},araclar:{tab:"arac"},sabit:{tab:"arac",tool:"sabit",v:1,set:{stab:true}}};
+function ask(w){ want=w; const f=$("file"); f.multiple=!w?.run||!!w.cok; f.accept=(w?(w.v?"video/*":"image/*"):"image/*,video/*")+(touch||w?.v?"":",.heic,.heif"); picking=true; f.click(); }
 document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>ask(null));
 document.querySelectorAll("[data-ekle]").forEach(b=>b.onclick=()=>ask({tab:"arac",tool:b.dataset.ekle,v:b.dataset.ekle==="birles"}));
 document.querySelectorAll("[data-hazirla]").forEach(b=>b.onclick=()=>$("run").click());
@@ -1242,13 +1337,14 @@ $("file").onchange=e=>{ picking=false; const w=want,l=[...e.target.files]; want=
 const goster2=id=>{ const p=document.querySelector(".panels"),e=$(id); if(e.offsetParent) p.scrollTop+=e.getBoundingClientRect().top-p.getBoundingClientRect().top-12; };
 // Başlatılan işin ayarı panelde görünür yere gelsin
 const goster1=s=>{ const l=Object.keys(s||{}).filter(k=>s[k]!==START[k]); if(!l.length||l.length>3||Object.values(PRESETS).some(p=>JSON.stringify(p)===JSON.stringify(s))) return; const k=l[0],e=document.querySelector(`[data-k=${k}]`)||document.querySelector(`[name=${k}]`)||$(k),q=e?.closest("label.ctl,fieldset,label.check"),p=document.querySelector(".panels"); if(q?.offsetParent) p.scrollTop+=q.getBoundingClientRect().top-p.getBoundingClientRect().top-16; };
-function basla(l,w){ if(l.length&&$("ornek").open) $("ornek").close(); const evden=$("work").hidden; if(evden) $("polT").value=""; const fit=w&&l.length&&l.every(f=>isVideo(f)===!!w.v),it=addFiles(l,fit?w.set:undefined); if(it&&!fit&&evden){ document.querySelector(`[name=tab][value=${it.video?"duzen":"net"}]`).click(); document.querySelector(".panels").scrollTop=0; } if(!it||!fit) return; document.querySelector(`[name=tab][value=${w.tab}]`).click(); if(w.tool) showTool(w.tool); if(w.run) it.todo=w.run; requestAnimationFrame(()=>it===cur&&goster1(w.set)); return it; }
+function basla(l,w){ if(l.length&&$("ornek").open) $("ornek").close(); const evden=$("work").hidden; if(evden) $("polT").value=""; const fit=w&&l.length&&l.every(f=>isVideo(f)===!!w.v),it=addFiles(l,fit?w.set:undefined); if(it&&!fit&&evden){ document.querySelector(`[name=tab][value=${it.video?"duzen":"net"}]`).click(); document.querySelector(".panels").scrollTop=0; } if(!it||!fit) return; document.querySelector(`[name=tab][value=${w.tab}]`).click(); if(w.tool) showTool(w.tool); if(w.run&&!(w.cok&&l.length>1)) it.todo=w.run; requestAnimationFrame(()=>it===cur&&goster1(w.set)); return it; }
 $("goHome").onclick=()=>{$("work").hidden=true;$("home").hidden=false;grid();odak(document.querySelector(".mnav [aria-current]"))};
 function kaldir(it){ const n=items.indexOf(it); if(n<0) return; items.splice(n,1); if(it.yid) yarimSil(it.yid); if(it.video&&(it.state==="run"||it.state==="wait")) it.stop?.(); for(const i of items) if(i.koken===it) i.koken=null; if(open1.it===it) hold(); setTimeout(()=>{ for(const u of new Set([it.url,it.out,it.cmp,it.once])) if(u) URL.revokeObjectURL(u); },5000); $("strip").replaceChildren(); if(it===cur){ if(items.length) select(items[Math.min(n,items.length-1)]); else if(!$("work").hidden) $("goHome").click(); } strip(); }
-$("kapatBu").onclick=()=>{ if(jobbing||cur.state==="run") return toast("İşlem sürüyor. Bitince tekrar dene."); if(kirli(cur)&&!confirm("Kaydetmediğin değişiklikler silinecek. Kapatılsın mı?")) return; kaldir(cur); };
+$("kapatBu").onclick=()=>{ if(jobbing||cur.state==="run") return toast("İşlem sürüyor. Bitince tekrar dene."); if((kirli(cur)||cur.dilim?.yeni)&&!confirm("Kaydetmediğin değişiklikler silinecek. Kapatılsın mı?")) return; kaldir(cur); };
 $("gizleAc").onclick=()=>{ document.querySelector("[name=tab][value=yazi]").click(); setBrush("mark"); $("brush").scrollIntoView({block:"nearest"}); };
 // Safari tuvalden WebP veremez; o cihazda seçenek görünmez
-const webpYaz=newCanvas(1,1)[0].toDataURL("image/webp").startsWith("data:image/webp"); { if(!webpYaz) document.querySelector("[name=fmt][value=webp]").parentElement.hidden=true; }
+document.querySelectorAll(".seg").forEach(s=>{ if(s.closest("fieldset")?.querySelector("legend")) return; const p=s.previousElementSibling,ad=p?.matches(".ctl")&&(p.querySelector("span")||p).firstChild.textContent.trim()||s.closest("[data-title]")?.dataset.title||s.closest("dialog")?.getAttribute("aria-label"); if(ad){ s.setAttribute("role","radiogroup"); s.setAttribute("aria-label",ad); } }); // ekran okuyucu seçeneklerin neyle ilgili olduğunu söyler
+let webpYaz=true; function webpBak(){ webpYaz=newCanvas(1,1)[0].toDataURL("image/webp").startsWith("data:image/webp"); if(!webpYaz) document.querySelector("[name=fmt][value=webp]").parentElement.hidden=true; }
 let kind="photo",kept=[];
 /* Yarım kalan iş: kaydedilmemiş fotoğraf, ayarlarıyla birlikte cihazda durur; telefon uygulamayı kapatsa da geri gelir */
 let yarimlar=[],yz=0,yis=Promise.resolve(); const YBEN=Date.now().toString(36)+Math.random().toString(36).slice(2,8),YEN=60e6,YKAC=12,YGUN=14*864e5;
@@ -1257,18 +1353,18 @@ const yarimSor=(ms=900)=>{ clearTimeout(yz); yz=setTimeout(yarimYaz,ms); };
 const yarimSil=id=>{ yarimlar=yarimlar.filter(q=>q.id!==id); return yis=yis.then(()=>Yarim.sil(id)).catch(e=>console.warn("yarım",e)); };
 function yarimYaz(){ clearTimeout(yz); return yis=yis.then(async()=>{ let n=0,top=0; for(const i of [...items]){ if(i.video||i.ornek||!i.w) continue; try{
   if(!kirli(i)){ if(i.yid){ const id=i.yid; i.yid=i.yq=null; await Yarim.sil(id); } continue; }
-  if(i.file.size>YEN||++n>YKAC||(top+=i.file.size)>200e6) continue; const q=snap(i),th=i.mark.s.length||veiled(i)?"":i.deco.st.length?i.gkst===JSON.stringify(i.deco.st)&&i.gk||"":i.thumb||""; if(i.yid&&i.yq===q&&i.yb===i.bgi&&!(th&&!i.yt)) continue;
+  if(i.file.size>YEN||++n>YKAC||(top+=i.file.size)>200e6) continue; const q=snap(i),th=i.mark.s.length||veiled(i)?"":i.wipe.length||!plain(i.geo)?i.gkan===gkAn(i)&&i.gk||"":i.deco.st.length?i.gkst===JSON.stringify(i.deco.st)&&i.gk||"":i.thumb||""; if(i.yid&&i.yq===q&&i.yb===i.bgi&&!(th&&!i.yt)) continue;
   const yeni=!i.yid||i.yb!==i.bgi,z=i.bgi,zemin=yeni&&z?await new Promise(r=>z.toBlob(r,"image/jpeg",.92)):null; if(!items.includes(i)) continue; const id=i.yid||YBEN+"-"+(yarimYaz.n=(yarimYaz.n||0)+1);
-  await Yarim.yaz({id,ben:YBEN,name:i.file.name,type:i.file.type,thumb:th,snap:q,ilk:i.hist[0],zaman:Date.now(),ek:{made:i.made,sid:i.sid,dpi:i.dpi,passport:i.passport,vb:i.vb,ham:i.ham,tip:i.tip,toplu:i.toplu}},yeni?{ana:i.file,zemin}:null); i.yid=id; i.yq=q; i.yb=z; i.yt=!!th; if(!items.includes(i)) await Yarim.sil(id); }catch(e){ console.warn("yarım",e); } } await studyoYaz(); }).catch(e=>console.warn("yarım",e)); }
+  await Yarim.yaz({id,ben:YBEN,name:i.file.name,type:i.file.type,thumb:th,snap:q,ilk:i.hist[0],zaman:Date.now(),ek:{made:i.made,sid:i.sid,dpi:i.dpi,passport:i.passport,vb:i.vb,ham:i.ham,soy:i.soy,giz:i.giz,urun:i.urun,tarih:i.tarih,tip:i.tip,toplu:i.toplu}},yeni?{ana:i.file,zemin}:null); i.yid=id; i.yq=q; i.yb=z; i.yt=!!th; if(!items.includes(i)) await Yarim.sil(id); }catch(e){ console.warn("yarım",e); } } await studyoYaz(); }).catch(e=>console.warn("yarım",e)); }
 // Stüdyo açıkken uygulama kapanırsa oradaki iş de durur; Stüdyo kapanınca silinir
 const saydamMi=c=>{ const [k,q]=newCanvas(48,48); q.drawImage(c,0,0,48,48); return q.getImageData(0,0,48,48).data.some((v,i)=>i%4===3&&v<250); };
 let sid1=null,san=null; async function studyoYaz(){ if(typeof Studio==="undefined") return; if(!Studio.degisti){ if(sid1){ const id=sid1; sid1=san=null; await Yarim.sil(id); } return; } if(san===Studio.an) return; const an=Studio.an,c=Studio.yedek(),ana=await toBlob(c,"image/png"),id=sid1||YBEN+"-s"+Date.now().toString(36);
-  await Yarim.yaz({id,ben:YBEN,name:studyoAd,type:"image/png",thumb:place(c,c.width,c.height,newGeo(),undefined,Math.min(1,200/Math.max(c.width,c.height))).toDataURL("image/png"),snap:"",ilk:"",zaman:Date.now(),ek:{made:true,...(saydamMi(c)?{asis:true}:{})}},{ana,zemin:null}); sid1=id; san=an; }
+  await Yarim.yaz({id,ben:YBEN,name:studyoAd,type:"image/png",thumb:place(c,c.width,c.height,newGeo(),undefined,Math.min(1,200/Math.max(c.width,c.height))).toDataURL("image/png"),snap:"",ilk:"",zaman:Date.now(),ek:{made:true,dpi:studyoOlcu?.dpi&&studyoOlcu.dpi*Studio.olcek,tarih:studyoOlcu?.tarih,...(saydamMi(c)?{asis:true}:{})}},{ana,zemin:null}); sid1=id; san=an; }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) yarimYaz(); }); addEventListener("pagehide",yarimYaz);
 async function yarimBul(){ try{ const l=await Yarim.liste(); if(!l.length) return; const h=new Set((await navigator.locks?.query?.())?.held?.map(k=>k.name)); yarimlar=[]; for(const q of l.sort((a,b)=>b.zaman-a.zaman)){ if(h.has("yarim-"+q.ben)) continue; if(Date.now()-q.zaman>YGUN) yarimSil(q.id); else yarimlar.push({...q,video:false}); }
   if(!yarimlar.length) return; grid(); if(!$("home").hidden&&!items.length&&!document.querySelector("dialog[open]")) toast(yarimlar.length>1?"Kaydetmediğin "+yarimlar.length+" fotoğraf duruyor.":"Kaydetmediğin fotoğraf duruyor.","Devam et",()=>yarimAc(yarimlar[0])); }catch(e){ console.warn("yarım",e); } }
 async function yarimAc(q){ if(!q||q.aciliyor) return; q.aciliyor=true; try{ const d=await Yarim.dosya(q.id); if(!d?.ana){ yarimSil(q.id).then(grid); return toast("Bu fotoğraf açılamadı."); } let bgi=null; if(d.zemin) try{ const b=await createImageBitmap(new Blob([d.zemin])); bgi=place(b,b.width,b.height,newGeo()); b.close(); }catch(e){ console.warn("yarım zemin",e); }
-  const s=q.snap?JSON.parse(q.snap):{},ham=q.ek.ham,eski=q.ek.sid&&kept.find(k=>k.id===q.ek.sid),sid=eski&&eski.time<=q.zaman&&!items.some(i=>i.sid===eski.id)?eski.id:undefined,it=addFiles([new File([d.ana],q.name,{type:q.type})],{...CLEAN},{...q.ek,sid,ornek:false,...(ham&&ham===q.snap?{asis:true}:{})}); yarimlar=yarimlar.filter(x=>x!==q);
+  const tam=z=>{ if(!z) return z; const o=JSON.parse(z); o.set={...START,...o.set}; return JSON.stringify(o); }; q.snap=tam(q.snap); q.ilk=tam(q.ilk); /* eski sürümde olmayan ayarlar */ const s=q.snap?JSON.parse(q.snap):{},ham=tam(q.ek.ham),eski=q.ek.sid&&kept.find(k=>k.id===q.ek.sid),sid=eski&&eski.time<=q.zaman&&!items.some(i=>i.sid===eski.id)?eski.id:undefined,it=addFiles([new File([d.ana],q.name,{type:q.type})],{...CLEAN},{...q.ek,sid,ornek:false,...(ham&&ham===q.snap?{asis:true}:{})}); yarimlar=yarimlar.filter(x=>x!==q);
   Object.assign(it,s,{yid:q.id,yq:q.snap,yb:bgi,kayit:null}); if(bgi){ it.bgi=bgi; if(it.zem) it.zemler={[it.zem]:bgi}; } if(q.snap) it.hist=q.ilk===q.snap?[q.snap]:[q.ilk,q.snap]; it.hi=it.hist.length-1; select(it); undoState(); }catch(e){ console.warn("yarım",e); q.aciliyor=false; toast("Bu fotoğraf şimdi açılamadı. Bir daha dene."); } }
 function kutular(uygun){ const o=[],ac=(ad,src,yazi,is)=>{ const b=document.createElement("button"),s=document.createElement("span"); b.setAttribute("aria-label",ad+(yazi?", "+yazi.toLocaleLowerCase("tr"):"")); if(src){ const m=new Image(); m.alt=""; m.src=src; b.append(m); } s.textContent=yazi; b.append(s); b.onclick=is; return b; };
   for(const it of items) if(uygun(it)) o.push([ac(it.file.name+(it.state==="done"?", hazır":""),kapak(it),label(it)||(kirli(it)?"Kaydedilmedi":it.ornek?"Örnek":""),()=>{ $("home").hidden=true; $("work").hidden=false; select(it); }),it.sid]);
@@ -1288,5 +1384,5 @@ $("gear").onclick=async()=>{ $("info").showModal(); let n=0; try{ const c=await 
 $("infoClose").onclick=()=>$("info").close(); $("infoDel").onclick=async()=>{ await caches.delete("modeller-1").catch(()=>{}); $("infoDel").disabled=true; $("infoSize").textContent="İndirilen dosyalar silindi. Gerektiğinde yeniden iner."; };
 addEventListener("dragover",e=>{e.preventDefault();document.body.classList.add("over")});
 addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("over")});
-addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("over");addFiles(e.dataTransfer.files)});
+addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("over");if(document.querySelector("#scan[open],.studio")) return toast("Önce açık olan işi bitir."); document.querySelectorAll("dialog[open]").forEach(d=>d.close()); addFiles(e.dataTransfer.files)});
 

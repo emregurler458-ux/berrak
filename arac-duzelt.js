@@ -30,7 +30,16 @@ const Duzelt = (() => {
     let a = 0, b = 0; each((i, g) => { if (g >= cut / 256) { a += g; b += D(B, i); } });
     return a ? clamp((b / a - .8) / .14, 0, 1) : 0;
   }
-  function measure(src, noise) { return { ...tone(small(src, 256)), noise, blur: blur(src) }; }
+  function measure(src, noise) { const ham = small(src, 256); return { ...tone(ham), noise, blur: blur(src), ham }; }
+  // Sonuç, fotoğrafın aslına göre ne kadar taştı: beyaz, yanan yerlerin payı; tek, tek rengi düzleşen yerlerin payı; ten, ten rengi olan yerlerde doygunluğun kaç kat arttığı
+  function asma(ham, c) {
+    const a = data(ham), b = data(c), w = c.width, h = c.height; let t = 0, u = 0, n = 0, s0 = 0, s1 = 0;
+    const doy = (d, i) => { const x = Math.max(d[i], d[i + 1], d[i + 2]); return x ? (x - Math.min(d[i], d[i + 1], d[i + 2])) / x : 0; }, max = (r, g, l) => Math.max(r, g, l);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = (y * w + x) * 4, i = ((y * ham.height / h | 0) * ham.width + (x * ham.width / w | 0)) * 4, r = a[i], g = a[i + 1], l = a[i + 2];
+      if (max(r, g, l) < 246 && max(b[j], b[j + 1], b[j + 2]) > 252) Math.min(b[j], b[j + 1], b[j + 2]) > 247 ? t++ : u++;
+      if (r > g && g > l && r > 60 && (r - g) / (r - l) > .3 && (r - g) / (r - l) < .85) { const s = doy(a, i); if (s > .12 && s < .7) { s0 += s; s1 += doy(b, j); n++; } } }
+    return { beyaz: t / (w * h), tek: u / (w * h), ten: n > w * h * .02 && s1 / n > .42 ? s1 / s0 : 1 }; // soluk ten renklenebilir, zaten renkli olan abartılmaz
+  }
 
   // draw(set) küçük kopyayı uygulamanın kendi motoruyla çizer. Işık, tahminle değil gerçek sonuca bakılarak ayarlanır.
   async function choose(m, draw) {
@@ -52,11 +61,14 @@ const Duzelt = (() => {
       if (now.mid < goal - .02) { set.lt = await find("lt", 0, night ? .4 : .75, q => q.mid < goal && q.blown < m.blown + .02); if (set.lt > .06) said.unshift("karanlık yerler açıldı"); now = await see(set); } }
     else if (m.p5 > .3 && m.mid > .5 && m.mid < .85 && range < .62) { set.br = await find("br", 0, -.4, q => q.mid > Math.max(.5, m.mid - .16)); said.unshift("fazla ışık azaltıldı"); now = await see(set); }
     set.noise = Math.max(set.noise, clamp((m.noise * now.mid / Math.max(m.mid, .02) - .004) * 14, .08, .4)); // açılan karanlıkta kumlanma ortaya çıkar
-    if (range < .6) said.push("kontrast güçlendirildi");
     if (now.blown > m.blown + .04) { set.ct *= .6; set.color *= .8; } // parlak yerlerde ayrıntı kaybolmasın
     const fit = q => { const o = {}; for (const k in q) o[k] = Math.round(clamp(q[k], ["br", "ct", "sa", "te"].includes(k) ? -1 : 0, 1) * 100) / 100; return o; };
+    // Beyaz yanmasın, tek renk düzleşmesin, ten turuncuya kaçmasın: taşan sonuç, sınıra gelene dek geri çekilir
+    const olculu = async (q, pay, ten, en) => { for (let n = 0; n < 6; n++) { const a = asma(m.ham, await draw(q)), t = a.beyaz > pay, u = a.tek > pay, k = u || a.ten > ten; if (!t && !k) break; const e = JSON.stringify(q);
+      q.color = Math.max(en.color, q.color * .85); if (k) q.sa = Math.max(en.sa, q.sa < .03 ? 0 : q.sa * .6); if (t || u) q.ct = Math.max(en.ct, q.ct * .55); if (JSON.stringify(q) === e) break; } };
+    await olculu(set, .015, 1.2, { color: 0, sa: Math.min(0, set.sa), ct: 0 }); if (range < .6 && set.ct > .08) said.push("kontrast güçlendirildi");
     const soft = { ...set, sharp: set.sharp * .7, noise: set.noise * .8, color: set.color * .6, br: set.br * .75, ct: set.ct * .6, sa: set.sa * .5, te: set.te * .7, lt: set.lt * .65 };
-    const vivid = { ...set, sharp: Math.min(.95, set.sharp + .12), color: Math.min(.9, set.color + .1), ct: set.ct + .14, sa: mono ? 0 : set.sa + .2 };
+    const vivid = { ...set, sharp: Math.min(.95, set.sharp + .12), color: Math.min(.9, set.color + .1), ct: set.ct + .14, sa: mono ? 0 : set.sa + .2 - .15 * clamp((m.sat - .25) / .25, 0, 1) }; await olculu(vivid, .025, 1.3, set);
     return { said, sets: [["Doğal", fit(soft)], ["Dengeli", fit(set)], ["Canlı", fit(vivid)]] };
   }
   return { measure, choose, tone, small };

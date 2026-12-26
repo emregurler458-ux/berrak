@@ -377,5 +377,43 @@ const AracMedya = (() => {
     return { video, audio, scale, ok };
   }
 
-  return { pdf, audio, slideshow, bitrate };
+  /* ---------- Dosyanın künyesi: gerçek türü, çekim tarihi, baskı ölçüsü ---------- */
+  const TARIH = /^\d{4}:\d\d:\d\d \d\d:\d\d:\d\d$/, yaz4 = (v, n) => [...Array(n)].map((_, i) => Math.floor(v / 256 ** (n - 1 - i)) & 255), dizi = s => [...s].map(c => c.charCodeAt(0));
+  // EXIF'ten yalnız çekim tarihi alınır; konum, telefon adı ve seri numarası bilerek alınmaz
+  function exifTarih(b) {
+    const le = b[0] === 0x49, N = (p, n) => { let s = 0; for (let i = 0; i < n; i++) s = s * 256 + (b[p + (le ? n - 1 - i : i)] ?? 0); return s; }; if (b.length < 14 || N(2, 2) !== 42) return null;
+    const bul = (d, t) => { for (let i = 0, n = Math.min(500, N(d, 2)); i < n && d + 14 + i * 12 <= b.length; i++) if (N(d + 2 + i * 12, 2) === t) return d + 2 + i * 12; return 0; };
+    const s = (d, t) => { const e = bul(d, t), n = e && N(e + 4, 4), o = n > 4 ? N(e + 8, 4) : e + 8; return e && n < 64 ? String.fromCharCode(...b.subarray(o, o + n)).replace(/\0.*$/s, "") : ""; };
+    const e = bul(N(4, 4), 0x8769), d = e && N(e + 8, 4), t = d ? s(d, 0x9003) || s(d, 0x9004) : "", z = d ? s(d, 0x9011) : ""; return TARIH.test(t) && +t.slice(0, 4) > 1800 ? { t, z: /^[+-]\d\d:\d\d$/.test(z) ? z : "" } : null;
+  }
+  const TUR = [["image/jpeg", b => b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF], ["image/png", b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47], ["image/webp", b => String.fromCharCode(...b.subarray(0, 4), ...b.subarray(8, 12)) === "RIFFWEBP"], ["image/gif", b => /^GIF8/.test(String.fromCharCode(...b.subarray(0, 4)))]];
+  // Dosyanın yalnız başını (WebP'de parça başlıklarını) okur, bütün fotoğrafı belleğe almaz
+  async function kunye(f) {
+    const al = async (p, n) => new Uint8Array(await f.slice(p, p + n).arrayBuffer()), N = (b, p, n) => { let s = 0; for (let i = 0; i < n; i++) s = s * 256 + (b[p + i] ?? 0); return s; }, k = { tur: "", tarih: null, dpi: 0, hareket: false };
+    let b = await al(0, 65536); k.tur = TUR.find(q => q[1](b))?.[0] || "";
+    if (k.tur === "image/jpeg") for (let p = 2; p + 4 < b.length && b[p] === 0xFF;) {
+      const m = b[p + 1]; if (m === 0xFF) { p++; continue; } if (m === 0xDA || m === 0xD9) break; const n = N(b, p + 2, 2), v = String.fromCharCode(...b.subarray(p + 4, p + 8)); if (n < 2) break;
+      if (m === 0xE0 && v === "JFIF" && b[p + 11]) k.dpi = Math.round(N(b, p + 12, 2) * (b[p + 11] === 2 ? 2.54 : 1)); if (m === 0xE1 && v === "Exif") k.tarih ??= exifTarih(await al(p + 10, n - 8)); p += 2 + n; if (p + 24 > b.length && p < 4e6) { const y = await al(p, 65536); if (y.length < 8) break; f = f.slice(p); b = y; p = 0; }
+    }
+    else if (k.tur === "image/png") for (let p = 8, i = 0; i < 80; i++) { const h = await al(p, 24), n = N(h, 0, 4), t = String.fromCharCode(...h.subarray(4, 8)); if (h.length < 12 || t === "IEND") break; if (t === "pHYs" && h[16] === 1) k.dpi ||= Math.round(N(h, 8, 4) * .0254); if (t === "eXIf" && n < 1e6) k.tarih = exifTarih(await al(p + 8, n)); p += 12 + n; }
+    else if (k.tur === "image/webp" && b[15] === 88) { k.hareket = !!(b[20] & 2); if (b[20] & 8) for (let p = 12, i = 0; i < 80; i++) { const h = await al(p, 8), n = h[4] + h[5] * 256 + h[6] * 65536 + h[7] * 16777216; if (h.length < 8) break; if (String.fromCharCode(...h.subarray(0, 4)) === "EXIF" && n < 1e6) { const v = await al(p + 8, n); k.tarih = exifTarih(v[0] === 0x45 ? v.subarray(6) : v); break; } p += 8 + n + (n & 1); } }
+    else if (k.tur === "image/gif") { let p = 13 + (b[10] & 128 ? 3 << (b[10] & 7) + 1 : 0), n = 0; const g = b.length < f.size && f.size < 8e7 ? await al(0, f.size) : b, atla = () => { while (g[p]) p += g[p] + 1; p++; }; while (p < g.length && n < 2) { if (g[p] === 0x21) { p += 2; atla(); } else if (g[p] === 0x2C) { n++; p += 10 + (g[p + 9] & 128 ? 3 << (g[p + 9] & 7) + 1 : 0) + 1; atla(); } else break; } k.hareket = n > 1; }
+    return k;
+  }
+  const CRC = (() => { let t; return b => { t ||= [...Array(256)].map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; }); let c = -1; for (const v of b) c = t[(c ^ v) & 255] ^ c >>> 8; return ~c >>> 0; }; })();
+  // Yeni üretilen JPG, PNG ya da WebP'nin başına baskı ölçüsünü ve çekim tarihini yazar; görüntü değişmez
+  async function damga(blob, dpi, tarih, W, H) {
+    dpi = dpi > 0 ? Math.min(65535, Math.round(dpi)) : 0; if (!dpi && !tarih) return blob; const h = new Uint8Array(await blob.slice(0, 40).arrayBuffer()), par = (...l) => new Blob(l.map(q => Array.isArray(q) ? new Uint8Array(q) : q), { type: blob.type });
+    let ex = null; if (tarih) { // EXIF: kısa ve başka bilgi içermeyen bir başlık
+      const g = [...(dpi ? [[0x11A, 5, 1, 0], [0x11B, 5, 1, 0], [0x128, 3, 1, 2]] : []), [0x8769, 4, 1, 0]], x = [[0x9000, 7, 4, 0], [0x9003, 2, 20, 0], ...(tarih.z ? [[0x9011, 2, 7, 0]] : [])], o1 = 8 + 6 + g.length * 12, o2 = o1 + 6 + x.length * 12, oD = o2 + 20 + (tarih.z ? 8 : 0);
+      const gir = q => q.map(([t, y, n, v]) => [...yaz4(t, 2), ...yaz4(y, 2), ...yaz4(n, 4), ...(t === 0x9000 ? dizi("0232") : y === 3 ? [...yaz4(v, 2), 0, 0] : yaz4(t === 0x8769 ? o1 : t === 0x9003 ? o2 : t === 0x9011 ? o2 + 20 : oD, 4))]).flat();
+      ex = [...dizi("MM\0*"), 0, 0, 0, 8, ...yaz4(g.length, 2), ...gir(g), 0, 0, 0, 0, ...yaz4(x.length, 2), ...gir(x), 0, 0, 0, 0, ...dizi(tarih.t), 0, ...(tarih.z ? [...dizi(tarih.z), 0, 0] : []), ...(dpi ? [...yaz4(dpi, 4), 0, 0, 0, 1] : [])];
+    }
+    if (h[0] === 0xFF && h[1] === 0xD8) { const jf = h[2] === 0xFF && h[3] === 0xE0 && h[5] === 16 && !h[4] ? 20 : 2, bas = h.slice(0, jf); if (dpi && jf === 20) { bas[13] = 1; bas[14] = bas[16] = dpi >> 8; bas[15] = bas[17] = dpi & 255; } return par(bas, ...(ex ? [[0xFF, 0xE1, ...yaz4(ex.length + 8, 2), ...dizi("Exif\0\0"), ...ex]] : []), blob.slice(bas.length)); }
+    if (h[0] === 0x89) { const pc = (ad, d) => { const g = [...dizi(ad), ...d]; return [...yaz4(d.length, 4), ...g, ...yaz4(CRC(g), 4)]; }, n = yaz4(Math.round(dpi / .0254), 4); return par(blob.slice(0, 33), ...(dpi ? [pc("pHYs", [...n, ...n, 1])] : []), ...(ex ? [pc("eXIf", ex)] : []), blob.slice(33)); }
+    if (ex && h[0] === 0x52 && W && H && W <= 16384 && H <= 16384) { const ters = (v, n) => yaz4(v, n).reverse(), genis = h[15] === 88, alfa = h[15] === 76 && h[24] & 16 ? 16 : 0, bas = genis ? [...h.slice(12, 30)] : [...dizi("VP8X"), 10, 0, 0, 0, alfa, 0, 0, 0, ...ters(W - 1, 3), ...ters(H - 1, 3)]; bas[8] |= 8; const son = [...dizi("EXIF"), ...ters(ex.length, 4), ...ex, ...(ex.length & 1 ? [0] : [])], go = blob.slice(genis ? 30 : 12); return par([...dizi("RIFF"), ...ters(4 + bas.length + go.size + son.length, 4), ...dizi("WEBP"), ...bas], go, son); }
+    return blob;
+  }
+
+  return { pdf, audio, slideshow, bitrate, kunye, exifTarih, damga };
 })();

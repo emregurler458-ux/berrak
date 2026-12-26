@@ -197,7 +197,7 @@ const AracVideo2 = (() => {
     rec.onerror = () => bad(new Error("Video kaydedilemedi. Belleği boşaltıp yeniden dene."));
     rec.onstop = () => { if (!closing) bad(new Error("Kayıt yarıda kesildi. Yeniden dene.")); ended(); };
     j.add(() => { rec.ondataavailable = rec.onerror = rec.onstop = null; parts.length = 0; if (rec.state !== "inactive") rec.stop(); });
-    return { broken, t: now => clock.t(now),
+    return { broken, t: now => clock.t(now), sal() { pic.getTracks().forEach(t => t.stop()); },
       start() { rec.start(1000); clock.go(performance.now()); },
       // Saat ile kayıt birlikte durur, birlikte yürür
       run(on, now) {
@@ -485,7 +485,7 @@ const AracVideo2 = (() => {
 
   /* ---------- Bumerang ---------- */
   const BOOM = 1.5, BOOM_FPS = 15;
-  function boomerang(file, start, opt, say, alive) {
+  function boomerang(file, start, end, opt, say, alive) {
     return work(alive, async j => {
       if (!file) throw new Error("Önce bir video seç.");
       j.check();
@@ -493,7 +493,7 @@ const AracVideo2 = (() => {
       const range = d => {
         let a = Math.max(0, num(start, 0));
         if (Number.isFinite(d) && d - a < .4) a = Math.max(0, d - BOOM); // sona çok yakınsa geri kaydır
-        return [a, Math.min(d, a + BOOM)];
+        return [a, Math.max(a + .4, Math.min(d, num(end, Infinity), a + BOOM))]; // seçilen bölüm kısaysa dışına taşmaz
       };
       const keep = (v, W, H) => { const c = canvas(W, H); j.add(() => free(c)); c.getContext("2d", { alpha: false }).drawImage(v, 0, 0, W, H); return c; };
       const shot = await capture(j, file, range, BOOM_FPS, Math.min(720, side(opt, 720)), keep, () => 0, p => tell(p * .15));
@@ -545,5 +545,234 @@ const AracVideo2 = (() => {
     });
   }
 
-  return { merge, music, boomerang, reverse, reshape, compare, math: { lineAt, fit, place, level, share, songAt, songLevel, spans, bounce, backward, starts, stepAt, stopwatch } };
+  /* ---------- Durum için bölme ---------- */
+  // Sona kalan yarım saniyeye kadar olan artık bırakılır; 5 saniyeden kısa son parça bir öncekiyle eşit paylaşılır
+  const ARTIK = .5, KISA = 5;
+  function dilimler(from, to, sn) {
+    const all = to - from, l = []; let n = Math.floor(all / sn + 1e-6), rem = Math.max(0, all - n * sn);
+    if (!n) return { l: [[from, to]], kalan: 0 };
+    for (let i = 0; i < n; i++) l.push([from + i * sn, from + (i + 1) * sn]);
+    if (rem <= ARTIK) return { l, kalan: rem > .05 ? rem : 0 };
+    if (rem < KISA) { const a = l.pop()[0], m = a + (to - a) / 2; l.push([a, m], [m, to]); } else l.push([from + n * sn, to]);
+    return { l, kalan: 0 };
+  }
+  // Her aralık ayrı bir video olur. Video bir kez baştan sona oynar, ek yerlerinde kare kaybolmasın diye durup sarılır
+  function bol(file, l, opt, say, alive) {
+    return work(alive, async j => {
+      if (!file) throw new Error("Önce bir video seç.");
+      j.check();
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) throw new Error("Tarayıcın ses işlemeyi desteklemiyor.");
+      const ac = new AC(); j.add(() => { ac.close()?.catch?.(hush); });
+      const asked = Promise.resolve(ac.resume()).catch(hush), s = screen(j, false), v = s.v; s.put(file);
+      const dest = ac.createMediaStreamDestination(), node = ac.createMediaElementSource(v); node.connect(dest); j.add(() => { node.disconnect(); dest.stream.getAudioTracks().forEach(t => t.stop()); });
+      const hum = ac.createConstantSource?.(); if (hum) { hum.offset.value = 0; hum.connect(dest); hum.start(); j.add(() => { hum.stop(); hum.disconnect(); }); }
+      await ready(j, v, "Video"); await length(j, v);
+      let late; await j.wait(Promise.race([asked, new Promise(r => { late = setTimeout(r, 2000); j.add(() => clearTimeout(late)); })]), 6000, "Ses açılamadı. Yeniden dene."); clearTimeout(late);
+      const noSound = "Ses açılamadı. Ekrana dokunup yeniden dene."; if (ac.state !== "running") throw new Error(noSound);
+      const [W, H] = fit(v.videoWidth, v.videoHeight, side(opt, 1280)), cv = canvas(W, H), x = cv.getContext("2d", { alpha: false }); j.add(() => free(cv));
+      x.imageSmoothingQuality = "high";
+      let at = 0, fresh = false; const rvfc = !!frames(j, v, t => { at = t; fresh = true; });
+      const all = l.reduce((t, [a, b]) => t + b - a, 0), out = []; let bitti = 0, son = "";
+      const tell = t => { const m = `${out.length + 1}. parça hazırlanıyor (toplam ${l.length}): %${clamp(Math.floor((bitti + t) / all * 100), 0, 99)}`; if (m !== son) { son = m; say?.(m); } };
+      for (let i = 0, kez = 0; i < l.length;) {
+        const [a, b] = l[i]; await seek(j, v, a); x.drawImage(v, 0, 0, W, H); at = a; fresh = false; tell(0);
+        const rec = tape(j, cv, dest.stream.getAudioTracks()), play = player();
+        let seen = v.currentTime, moved = performance.now(), drawn = -1e9, woke = -1e9, basla = false;
+        await loop(j, rec.broken, now => {
+          const t = v.currentTime; if (t !== seen) { seen = t; moved = now; if (!rvfc) { at = t; fresh = true; } }
+          if (document.hidden || ac.state !== "running") {
+            if (!v.paused && !v.ended) v.pause(); if (basla) rec.run(false, now);
+            if (document.hidden) { moved = now; return false; }
+            if (now - woke > 500) { woke = now; ac.resume()?.catch?.(hush); }
+            if (now - moved > 10000) throw new Error(noSound); return false;
+          }
+          if (basla && v.ended && fresh) { x.drawImage(v, 0, 0, W, H); fresh = false; return false; } // son kare de girsin
+          if (v.ended || at >= b - .002 || t >= b || (Number.isFinite(v.duration) && v.duration - t < .25 && now - moved > 500)) { v.pause(); return true; }
+          // Kayıt, video gerçekten yürüyünce başlar: başta donuk kare ve sessizlik kalmaz
+          if (!basla && t > a) { basla = true; x.drawImage(v, 0, 0, W, H); rec.start(); fresh = false; drawn = now; }
+          if (basla) rec.run(now - moved < 250, now);
+          play.go(v, now);
+          if (now - moved > (play.blocked ? 3000 : 10000)) throw new Error(play.blocked ? "Tarayıcı oynatmaya izin vermedi. Düğmeye yeniden dokun." : "Video takıldı. Daha küçük bir video dene.");
+          if (basla && now - drawn >= 28 && (fresh || now - drawn > 200)) { x.drawImage(v, 0, 0, W, H); drawn = now; fresh = false; }
+          tell(t - a); return false;
+        });
+        let q; try { q = await rec.finish(W, H); } catch (e) { if (kez++ || !/kaydedilemedi/.test(e.message)) throw e; continue; } finally { rec.sal(); } // boş çıkan parça bir kez daha denenir, öncekiler yanmaz
+        out.push(q); bitti += b - a; i++; kez = 0;
+      }
+      return out;
+    });
+  }
+
+  /* ---------- Zamanlı yazı ---------- */
+  // L: [{t, a, b, pos, size, zem}], a ve b videonun kendi saniyesi. an: çizilen karenin saniyesi. Aynı yerde birden çok yazı alt alta dizilir
+  const gorunen = (L, an) => (L || []).filter(q => q.t.trim() && an >= q.a - .001 && an < q.b - .001);
+  function yazilar(x, W, H, L, an, sabit) {
+    const m = Math.min(W, H), kenar = m * .05, ara = m * .02, genis = W * .9;
+    for (const pos of ["top", "mid", "bottom"]) {
+      const l = gorunen(L, an).filter(q => q.pos === pos).sort((p, q) => p.a - q.a); if (!l.length) continue;
+      const kutu = l.map(q => {
+        const pay = q.zem === "yok" ? 0 : .32; let px = q.size * m, s;
+        for (; ; px *= .92) { // sığmayan uzun yazı küçülür, kesilmez
+          x.font = `700 ${px}px Yazi,"Segoe UI",system-ui,sans-serif`; s = []; let r = "";
+          for (const w of q.t.trim().split(/\s+/)) { const n = r ? r + " " + w : w; if (r && x.measureText(n).width > genis - 2 * pay * px) { s.push(r); r = w; } else r = n; } s.push(r);
+          if (px < 7 || (s.length * px * 1.2 + 2 * pay * px <= H * .9 / l.length - ara && s.every(k => x.measureText(k).width <= genis - 2 * pay * px))) break;
+        }
+        return { q, px, s, p: pay * px, h: s.length * px * 1.2 + 2 * pay * px, w: Math.min(genis, Math.max(...s.map(k => x.measureText(k).width)) + 2.6 * pay * px) };
+      });
+      const all = kutu.reduce((t, k) => t + k.h, 0) + ara * (l.length - 1), yer = sabit?.pos === pos ? sabit.h + ara : 0;
+      let y = pos === "top" ? kenar + yer : pos === "mid" ? (H - all) / 2 + (yer ? (yer + all) / 2 : 0) : H - kenar - yer - all;
+      x.save(); x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
+      for (const { q, px, s, p, h, w } of kutu) {
+        x.font = `700 ${px}px Yazi,"Segoe UI",system-ui,sans-serif`;
+        if (p) { x.fillStyle = q.zem === "acik" ? "rgba(255,255,255,.9)" : "rgba(24,14,17,.74)"; x.beginPath(); x.roundRect ? x.roundRect((W - w) / 2, y, w, h, px * .3) : x.rect((W - w) / 2, y, w, h); x.fill(); }
+        x.fillStyle = q.zem === "acik" ? "#2b1c20" : "#fff"; x.strokeStyle = "rgba(0,0,0,.65)"; x.lineWidth = px * .14;
+        s.forEach((k, i) => { const Y = y + p + px * 1.2 * (i + .5) + px * .03; if (!p) x.strokeText(k, W / 2, Y, genis); x.fillText(k, W / 2, Y, genis); });
+        y += h + ara;
+      }
+      x.restore();
+    }
+  }
+
+  return { merge, music, boomerang, reverse, reshape, compare, bol, yazilar, math: { dilimler, gorunen, lineAt, fit, place, level, share, songAt, songLevel, spans, bounce, backward, starts, stepAt, stopwatch } };
+})();
+
+/* ---------- Zamanlı yazı ve Durum için böl ekranları ---------- */
+const VideoPanel = (() => {
+  "use strict";
+  const EN = .3, SURE = 3, hush = () => {}; // en kısa yazı ve yeni yazının süresi (sn)
+  const D = AracVideo2.math, bas = i => i.start || 0, son = i => i.end || i.dur, deger = n => document.querySelector(`[name=${n}]:checked`).value;
+  const secili = i => i.zy?.[i.zyi = clamp(i.zyi | 0, 0, i.zy.length - 1)];
+  let kim = null, v = null, an = 0, sonra = null, zorla = false, su = null, kapali = {}, kapaliK = "";
+  const gor = Object.assign(document.createElement("canvas"), { id: "zyGor", className: "pergor" }), ufak = document.createElement("canvas"), yer = document.createElement("canvas");
+  const imlec = Object.assign(document.createElement("div"), { className: "zimlec" });
+
+  // Deneme görüntüsü yalnızca bu araç açıkken ve video işlenmiyorken durur; işlenen video çıkınca yerini ona bırakır
+  const acik = i => tool === "zamanli" && i === kim && !i.live && !crop && !brushing && i.state !== "run" && i.state !== "wait" && (!i.out || i.dirty || zorla);
+  function ac(i) {
+    kapat(); kim = i; an = bas(i); const b = v = document.createElement("video"); b.playsInline = true; b.preload = "auto"; b.muted = true; b.src = i.url;
+    b.onloadeddata = () => { if (v === b) git(an); };
+    b.onseeked = () => { if (v !== b) return; if (sonra !== null) { const t = sonra; sonra = null; b.currentTime = t; } else ciz(); };
+    b.onplay = b.onpause = () => { if (v === b) dugme(); };
+    const kare = () => { if (v !== b) return; if (!b.paused) yuru(); b.requestVideoFrameCallback?.(kare); }; b.requestVideoFrameCallback?.(kare);
+    b.ontimeupdate = () => { if (v === b && !b.paused) yuru(); };
+    b.load(); setTimeout(() => { if (v === b && b.readyState < 2) b.play().then(() => b.pause()).catch(hush); }, 1500); // bazı iPhone'lar oynatılmadan kare yüklemiyor
+  }
+  function kapat() {
+    if (!kim) return; const b = v; kim = v = sonra = su = null; zorla = false; kapali = {}; kapaliK = "";
+    b.pause(); b.removeAttribute("src"); b.load(); gor.remove(); gor.width = gor.height = ufak.width = ufak.height = yer.width = yer.height = 1; $("work").classList.remove("zaman");
+  }
+  function yuru() {
+    if ($("work").hidden || document.hidden || !acik(kim)) return v.pause();
+    an = Math.min(v.currentTime, son(kim)); if (an >= son(kim) - .03 || v.ended) { v.pause(); an = son(kim); } ciz(); cizgi();
+  }
+  function git(t) {
+    an = clamp(t, bas(kim), son(kim)); const h = Math.max(0, Math.min(an, kim.dur - .04));
+    if (v.seeking) sonra = h; else if (Math.abs(v.currentTime - h) > .001) v.currentTime = h; ciz(); cizgi();
+  }
+  function one() { if (!acik(kim)) { zorla = true; goster(); } }
+  function ciz() {
+    const i = kim; if (!i || !acik(i)) return; const src = v.readyState >= 2 ? v : i.still; if (!src) return;
+    const k = Math.min(1, 900 / Math.max(i.w, i.h)), w = Math.max(2, Math.round(i.w * k)), h = Math.max(2, Math.round(i.h * k)), mk = JSON.stringify([i.mark, w, h]);
+    if (ufak.width !== w || ufak.height !== h) { ufak.width = w; ufak.height = h; } ufak.getContext("2d").drawImage(src, 0, 0, w, h);
+    if (mk !== kapaliK) { kapali = {}; kapaliK = mk; }
+    const p = place(censor(ufak, w, h, i.mark, kapali), w, h, i.geo, yer); stamp(p, p.width, p.height, decoOf(i), gor, Math.min(an, son(i) - .01));
+  }
+
+  const yuzde = t => clamp((t - bas(kim)) / (son(kim) - bas(kim)), 0, 1) * 100, sn = t => clock(t).replace(".", ",");
+  function cizgi() {
+    const i = kim, L = i.zy || [], q = secili(i), r = $("zyRay");
+    while (r.children.length > L.length + 1) r.firstChild.remove(); if (imlec.parentElement !== r) r.append(imlec);
+    while (r.children.length < L.length + 1) r.prepend(Object.assign(document.createElement("div"), { className: "zblok" }));
+    L.forEach((y, n) => { const b = r.children[n]; b.style.left = yuzde(y.a) + "%"; b.style.width = Math.max(0, yuzde(y.b) - yuzde(y.a)) + "%"; b.classList.toggle("sec", y === q); });
+    imlec.style.left = yuzde(an) + "%"; r.setAttribute("aria-valuemin", bas(i).toFixed(1)); r.setAttribute("aria-valuemax", son(i).toFixed(1)); r.setAttribute("aria-valuenow", an.toFixed(1)); r.setAttribute("aria-valuetext", sn(an));
+    for (const [id, k] of [["zyBas", "a"], ["zySon", "b"]]) { const e = $(id); e.hidden = !q || q.b <= bas(i) || q.a >= son(i); if (e.hidden) continue; e.style.left = yuzde(q[k]) + "%"; e.setAttribute("aria-valuemin", bas(i).toFixed(1)); e.setAttribute("aria-valuemax", son(i).toFixed(1)); e.setAttribute("aria-valuenow", q[k].toFixed(1)); e.setAttribute("aria-valuetext", sn(q[k])); }
+    $("zyAn").textContent = sn(an); if (su?.k) soyle();
+  }
+  function dugme() { $("zyOyna").textContent = v && !v.paused ? "Duraklat" : "Oynat"; }
+  const ozet = q => `${q.t.trim() ? q.t.trim().length > 20 ? q.t.trim().slice(0, 19) + "…" : q.t.trim() : "Boş yazı"}, ${sn(q.a)} - ${sn(q.b)}`;
+  function goster() {
+    const i = cur; if (tool === "durum" && i?.video) planla();
+    if (tool !== "zamanli" || !i?.video || !i.w || !isFinite(i.dur)) { kapat(); return; }
+    if (kim !== i) ac(i); if (i.state === "run" || i.state === "wait") zorla = false;
+    const q = secili(i), L = i.zy || [], g = acik(i); $("zyAyar").hidden = $("zySon2").hidden = !q;
+    if (q) { if ($("zyT").value !== q.t) $("zyT").value = q.t; for (const [n, d] of [["zyP", q.pos], ["zyZ", q.zem]]) document.querySelectorAll(`[name=${n}]`).forEach(r => r.checked = r.value === d); $("zyS").value = Math.round(q.size * 100); $("zyBoy").textContent = $("zyS").value; paintRange($("zyS")); }
+    $("zyListe").hidden = L.length < 2; if (L.length > 1) L.forEach((y, n) => { let b = $("zyListe").children[n]; if (!b) { b = document.createElement("button"); b.onclick = () => sec(n); $("zyListe").append(b); } b.textContent = ozet(y); b.setAttribute("aria-pressed", y === q); b.disabled = $("zyEkle").disabled; });
+    while ($("zyListe").children.length > Math.max(0, L.length)) $("zyListe").lastChild.remove();
+    soyle(); $("zyNot").textContent = "Yaklaşık video süresi kadar sürer." + (iz(i.set) !== iz(START) ? " Renk ayarların hazırlanan videoda görünür." : "");
+    $("work").classList.toggle("zaman", g); if (g) { if (gor.parentElement !== $("frame")) $("frame").append(gor); ciz(); } else { gor.remove(); v.pause(); } cizgi(); dugme();
+  }
+  // Aracın açıklama satırı ne yapılacağını, sonra seçili yazının saniyelerini söyler
+  function soyle() { const i = kim, q = secili(i); $("tsoz").textContent = !q ? "Oynat, yazının başlayacağı yerde durdur, Yazı ekle." : q.b <= bas(i) || q.a >= son(i) ? "Bu yazının yeri videodan kesilmiş, görünmez." : `Yazı ${sn(q.a)} ile ${sn(q.b)} arasında görünür.`; }
+  function sec(n) { kim.zyi = n; const q = secili(kim); one(); v.pause(); git(Math.max(q.a, bas(kim))); goster(); }
+
+  // Zaman çizgisi: boş yere dokununca oraya gider, uçlar yazının başını ve sonunu taşır. Aşağı kaydıran parmak hiçbir şeyi değiştirmez
+  function tasi(k, t) { const q = secili(kim); t = Math.round(t * 100) / 100; q[k] = k === "a" ? clamp(t, bas(kim), q.b - EN) : clamp(t, q.a + EN, son(kim)); one(); v.pause(); git(k === "a" ? q.a : Math.max(q.a, q.b - .05)); }
+  const C = $("zyCizgi");
+  C.addEventListener("pointerdown", e => {
+    if (su || !e.isPrimary || e.button || !kim || locked(kim)) return; const t = e.target.closest(".ztut"), q = secili(kim);
+    su = { id: e.pointerId, X: e.clientX, Y: e.clientY, k: t && q ? (t.id === "zyBas" ? "a" : "b") : null, on: e.pointerType === "mouse", v0: t && q ? q[t.id === "zyBas" ? "a" : "b"] : an, ilk: an }; if (e.isTrusted) C.setPointerCapture(e.pointerId);
+  });
+  C.addEventListener("pointermove", e => {
+    if (!su || su.id !== e.pointerId || !kim) return; const dx = e.clientX - su.X, dy = e.clientY - su.Y, r = $("zyRay").getBoundingClientRect(), uz = son(kim) - bas(kim);
+    if (!su.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { su = null; return; } if (Math.abs(dx) < 8) return; su.on = true; su.X += Math.sign(dx) * 8; }
+    if (!su.yer && Math.abs(e.clientX - su.X) < 1) return; su.yer = true;
+    if (su.k) tasi(su.k, su.v0 + (e.clientX - su.X) / r.width * uz); else { one(); v.pause(); git(bas(kim) + (e.clientX - r.left) / r.width * uz); }
+  });
+  C.addEventListener("pointerup", e => {
+    if (!su || su.id !== e.pointerId) return; const s = su; su = null; if (!kim) return;
+    if (s.yer) { if (s.k) changed(); return; } // ucuna yalnızca dokunulduysa altındaki yere gider
+    const r = $("zyRay").getBoundingClientRect(), t = bas(kim) + clamp((e.clientX - r.left) / r.width, 0, 1) * (son(kim) - bas(kim)), L = kim.zy || [], var1 = L.map((q, n) => t >= q.a && t < q.b ? n : -1).filter(n => n >= 0);
+    one(); v.pause(); if (var1.length) kim.zyi = var1[(var1.indexOf(kim.zyi) + 1) % var1.length]; git(t); goster();
+  });
+  C.addEventListener("pointercancel", e => { if (!su || su.id !== e.pointerId) return; const s = su; su = null; if (!kim || !s.yer) return; if (s.k) { secili(kim)[s.k] = s.v0; goster(); } git(s.ilk); });
+  C.addEventListener("keydown", e => {
+    const y = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (!y || !kim || locked(kim)) return; e.preventDefault(); const d = y * (e.shiftKey ? 1 : .1), k = { zyBas: "a", zySon: "b" }[e.target.id];
+    if (k) { tasi(k, secili(kim)[k] + d); changed(); } else { one(); v.pause(); git(an + d); }
+  });
+
+  $("zyOyna").onclick = () => { if (!kim) return; if (!v.paused) return v.pause(); one(); if (an >= son(kim) - .05) git(bas(kim)); v.muted = kim.mute; v.playbackRate = kim.speed; v.play().catch(e => { if (e.name !== "AbortError") toast("Video oynatılamadı. Bir kez daha dokun."); }); };
+  $("zyEkle").onclick = () => {
+    const i = kim; if (!i) return; one(); v.pause(); const o = secili(i), b = Math.min(son(i), an + SURE), a = b - an < 1 ? Math.max(bas(i), b - SURE) : an;
+    i.zy = [...(i.zy || []), { t: "", a: +a.toFixed(2), b: +b.toFixed(2), pos: o?.pos || "bottom", size: o?.size || .07, zem: o?.zem || "koyu" }]; i.zyi = i.zy.length - 1; changed(); git(a); $("zyT").focus({ preventScroll: true }); $("zyT").scrollIntoView({ block: "center" });
+  };
+  $("zySil").onclick = () => { const i = kim, q = i && secili(i); if (!q) return; one(); i.zy = i.zy.filter(y => y !== q); if (!i.zy.length) i.zy = undefined; changed(); };
+  $("zyBasla").onclick = () => { const q = kim && secili(kim); if (!q) return; one(); const d = q.b - q.a, a = Math.min(an, son(kim) - EN); q.a = +a.toFixed(2); if (q.b - q.a < EN) q.b = +Math.min(son(kim), a + d).toFixed(2); changed(); };
+  $("zyBitir").onclick = () => { const q = kim && secili(kim); if (!q) return; if (an < q.a + EN) return toast("Videoyu yazının başladığı yerden sonrasına getir."); one(); q.b = +an.toFixed(2); changed(); };
+  $("zyT").oninput = e => { const q = kim && secili(kim); if (!q) return; one(); q.t = e.target.value; if (an < q.a || an >= q.b) git(q.a); changed(); };
+  $("zyS").oninput = e => { const q = kim && secili(kim); if (!q) return; one(); q.size = e.target.value / 100; if (an < q.a || an >= q.b) git(q.a); changed(); };
+  for (const [n, k] of [["zyP", "pos"], ["zyZ", "zem"]]) document.querySelectorAll(`[name=${n}]`).forEach(r => r.onchange = () => { const q = kim && secili(kim); if (!q) return; one(); q[k] = r.value; if (an < q.a || an >= q.b) git(q.a); changed(); });
+  $("zyGo").onclick = () => { if (!kim?.zy?.some(q => q.t.trim())) return toast("Önce Yazı ekle düğmesine dokunup bir yazı yaz."); if (kim.out && !kim.dirty) return zorla ? (zorla = false, goster()) : toast("Video hazır. Kaydet ya da İndir düğmesine dokun."); $("run").click(); };
+
+  /* Durum için böl. Parçalar uygulamada ayrı video olarak açılmaz, bu ekranda durur */
+  const anahtar = i => snap(i) + deger("durS"), sayi = t => (Math.round(t * 10) / 10).toLocaleString("tr"), dakika = t => t < 90 ? Math.max(1, Math.round(t)) + " saniye" : Math.round(t / 60) + " dakika";
+  function plan(i) { const n = +deger("durS"), [f, a, b] = span(i); if (!isFinite(b)) throw new Error("Bu videonun süresi okunamadı."); return { n, f, a, b, ...D.dilimler(a, b, n) }; }
+  function planla() {
+    const i = cur, d = i.dilim, hazir = !!d && d.k === anahtar(i); let m;
+    try {
+      const p = plan(i), tam = p.l.filter(([a, b]) => b - a > p.n - .05).length, ek = p.l.slice(tam).map(([a, b]) => sayi(b - a));
+      m = p.l.length < 2 ? "Video zaten tek parça olarak sığıyor." : `${p.l.length} parça çıkar: ` + (p.l.length < 5 ? [...Array(tam).fill(p.n), ...ek].join(", ") + " saniye." : `${tam} tanesi ${p.n} saniye` + (ek.length ? `, ${ek.length > 1 ? "son ikisi" : "sonuncusu"} ${ek[0]} saniye.` : ".")) + (p.kalan ? ` Sondaki ${sayi(p.kalan)} saniye alınmaz.` : "") + (hazir ? "" : ` Hazırlanması yaklaşık ${dakika(p.b - p.a)} sürer.`);
+    } catch (e) { m = e.message; }
+    $("durPlan").textContent = m; $("durGo").hidden = hazir; $("durSon").hidden = !hazir; if (!hazir) return;
+    if ($("durListe").d !== d) { $("durListe").d = d; $("durListe").replaceChildren(...d.files.map((f, n) => { const b = document.createElement("button"); b.textContent = `${n + 1}. parça, ${sayi(d.sure[n])} sn`; b.setAttribute("aria-label", b.textContent + ", indir"); b.onclick = () => { d.alinan.add(n); if (d.alinan.size === d.files.length) d.yeni = false; give(f, f.name); }; return b; })); }
+    const g = canShare && !ios ? gruplar(d.files) : null, no = g && g.slice(0, d.sira).reduce((t, q) => t + q.length, 0); $("durPay").hidden = !g; $("durIndir").className = "btn wide " + (g ? "alt" : "yap");
+    if (g) $("durPay").textContent = g.length < 2 ? "Hepsini paylaş" : `${no + 1}${g[d.sira].length > 1 ? "-" + (no + g[d.sira].length) : ""}. parçayı paylaş`;
+  }
+  // Android'de tek paylaşımda en çok 10 dosya ve 50 MB geçiyor; sığmayan parçalar sıradaki paylaşıma kalır
+  function gruplar(l) { const o = []; let t = 0; for (const f of l) { if (!o.length || o.at(-1).length >= 10 || t + f.size > 48e6) { o.push([]); t = 0; } o.at(-1).push(f); t += f.size; } return o; }
+  document.querySelectorAll("[name=durS]").forEach(r => r.onchange = planla);
+  $("durGo").onclick = () => {
+    if (jobbing) return job(); let p; try { p = plan(cur); } catch (e) { return toast(e.message); } if (p.l.length < 2) return toast("Video zaten tek parça olarak sığıyor.");
+    const k = anahtar(cur);
+    job("Parçalar hazırlanıyor", async (i, say) => {
+      const l = await AracVideo2.bol(p.f, p.l, {}, say, alive1), h = String(l.length).length;
+      i.dilim = { k, sira: 0, yeni: true, alinan: new Set(), sure: l.map(q => q.dur), files: l.map((q, n) => new File([q.blob], `${stem(i)}-parca-${String(n + 1).padStart(h, "0")}.${q.ext}`, { type: q.blob.type.split(";")[0] })) };
+      if (cur !== i || $("work").hidden || tool !== "durum") toast(l.length + " parça hazır.", "Aç", () => { if (!items.includes(i)) return; document.querySelectorAll("dialog[open]").forEach(q => q.close()); $("home").hidden = true; $("work").hidden = false; select(i); document.querySelector("[name=tab][value=arac]").click(); showTool("durum"); });
+      return l.length + " parça hazır. Paylaşırken sırayı bozma.";
+    }, true, true);
+  };
+  $("durPay").onclick = () => { const d = cur.dilim, g = gruplar(d.files); shareNow(g[d.sira]).then(ok => { if (!ok) return; d.sira = (d.sira + 1) % g.length; if (!d.sira) d.yeni = false; if (cur?.dilim === d) planla(); }); };
+  $("durIndir").onclick = async () => { const d = cur.dilim; if (ios && navigator.canShare?.({ files: d.files })) return shareNow(d.files).then(ok => { if (ok) d.yeni = false; }); if (d.iniyor) return; d.iniyor = true; try { for (const f of d.files) { const a = document.createElement("a"), u = a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise(r => setTimeout(r, 350)); } d.yeni = false; toast(d.files.length + " parça indirildi. İndirilenler klasöründe."); } finally { d.iniyor = false; } };
+  addEventListener("visibilitychange", () => { if (document.hidden) v?.pause(); });
+  return { goster };
 })();
