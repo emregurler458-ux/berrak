@@ -242,7 +242,7 @@ const Kesfet = (() => {
       if (!cik && emanet()) l.push(() => { cik = true; toast("Kaydetmediğin iş var. Çıkmak için bir kez daha geri dön.", "İşlerime bak", () => { cik = false; goster("isler"); }); });
       if (bolum !== "kesfet") l.push(() => goster("kesfet"));
       if (!$("work").hidden) { l.push(() => $("goHome").click()); if (crop) l.push(() => $("cropCancel").click()); else if (tool && !$("thead").hidden) l.push(() => $("tback").click()); }
-      for (const id of ["ornek", "info", "scan"]) if ($(id).open) l.push(() => $(id).close());
+      for (const id of ["ornek", "info", "kurPen", "scan"]) if ($(id).open) l.push(() => $(id).close());
       const s = document.querySelector(".studio"); if (s) { l.push(() => s.querySelector("[data-close]").click()); const p = s.querySelector(".s-dlg:not([hidden]) [data-x]"), m = s.querySelector(".s-menu>div:not([hidden])"); if (p) l.push(() => p.click()); else if (m) l.push(() => m.previousSibling.click()); }
       return l; };
     const bak = () => { if (atla) return; const d = katmanlar().length; while (ic < d) history.pushState({ ic: ++ic }, ""); if (ic > d) { const n = ic - d; ic = d; atla = true; history.go(-n); } };
@@ -250,11 +250,34 @@ const Kesfet = (() => {
       const l = katmanlar(); for (let n = ic - h; n > 0 && l.length; n--) l.pop()(); ic = h; setTimeout(bak, 0); });
     if (history.state?.ic) history.replaceState(null, "");
     addEventListener("pointerdown", e => { if (!$("toast").contains(e.target)) cik = false; }, true); for (const t of ["pointerup", "keyup", "click"]) addEventListener(t, () => setTimeout(bak, 0), true); // yapılan ayar da korunacak iş sayılır
-    const g = new MutationObserver(bak); for (const id of ["scan", "info", "ornek", "work", "thead", "cropbar"]) g.observe($(id), { attributes: true, attributeFilter: ["open", "hidden"] });
+    const g = new MutationObserver(bak); for (const id of ["scan", "info", "kurPen", "ornek", "work", "thead", "cropbar"]) g.observe($(id), { attributes: true, attributeFilter: ["open", "hidden"] });
     document.querySelectorAll("[data-gor]").forEach(s => g.observe(s, { attributes: true, attributeFilter: ["hidden"] })); g.observe(document.body, { childList: true });
   }
 
+  /* Uygulamayı indir: tarayıcı izin veriyorsa kurma penceresini açar, vermiyorsa o cihazın adımlarını yazar */
+  function kurulum() {
+    const d = $("kurPen"), b = $("uygIndir"), ua = navigator.userAgent, mod = matchMedia("(display-mode:standalone)"), telefon = ios || /Android/.test(ua); let istek = null;
+    const icinde = /; wv\)|Instagram|FBA[NV]|TikTok|musical_ly|BytedanceWebview|Snapchat/.test(ua), mac = /Mac/.test(ua) && !ios && /Safari/.test(ua) && !/Chrome|Firefox/.test(ua), kuramaz = !telefon && /Firefox/.test(ua);
+    const PAYLAS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.500V3.500M8.500 7 12 3.500 15.500 7M8 10.500H6V20.500H18V10.500H16"/></svg>';
+    const ADIM = icinde ? ["Bu ekranın köşesindeki üç noktaya dokun.", ios ? "“Safari'de aç” ya da “Tarayıcıda aç” seçeneğine dokun." : "“Chrome'da aç” ya da “Tarayıcıda aç” seçeneğine dokun.", "Açılan sayfada “Uygulamayı indir” düğmesine yeniden dokun."]
+      : ios ? ["Paylaş düğmesine dokun " + PAYLAS + ". Göremezsen önce üç noktaya dokun.", "Listede aşağı in, “Ana Ekrana Ekle” seçeneğine dokun.", "Sağ üstteki “Ekle” düğmesine dokun."]
+      : telefon ? ["Tarayıcının menüsünü aç (üç nokta ya da üç çizgi).", "“Uygulamayı yükle” ya da “Ana ekrana ekle” seçeneğine dokun.", "“Yükle” düğmesine dokun."]
+      : mac ? ["Ekranın üstündeki “Dosya” menüsünü aç.", "“Dock'a Ekle” seçeneğine bas.", "“Ekle” düğmesine bas."]
+      : kuramaz ? ["Linki kopyala.", "Chrome ya da Edge tarayıcısında aç.", "Orada “Uygulamayı indir” düğmesine bas."]
+      : ["Tarayıcının sağ üstteki menüsünü aç.", "“Yükle” yazan satırı bul. Chrome'da kaydetme ve paylaşma, Edge'de uygulamalar bölümündedir.", "“Yükle” düğmesine bas."];
+    const ciz = () => { b.hidden = mod.matches || navigator.standalone === true; $("kurAdim").hidden = $("kurNot").hidden = !!istek; $("kurYap").hidden = !istek; $("kurLink").hidden = !!istek || !(icinde || kuramaz);
+      $("kurSoz").textContent = istek || !icinde ? "Kendi simgesiyle açılır, internetsiz de çalışır." : "Bu ekrandan kurulamıyor, önce tarayıcıda açman gerekiyor."; };
+    const sor = async () => { const e = istek; istek = null; ciz(); try { await e.prompt(); } catch (x) { console.warn("kurulum", x); if (!d.open) d.showModal(); } }; // tarayıcı aynı izni bir kez kullandırır
+    $("kurAdim").innerHTML = ADIM.map(a => "<li>" + a + "</li>").join(""); $("kurNot").textContent = "Daha önce kurduysan " + (telefon ? "ana ekranındaki" : "uygulamaların arasındaki") + " Last Touch simgesinden aç.";
+    b.onclick = () => { if (istek) sor(); else { ciz(); d.showModal(); } }; $("kurYap").onclick = () => { d.close(); sor(); }; $("kurKapat").onclick = () => d.close();
+    $("kurLink").onclick = async () => { const l = location.origin + location.pathname; try { await navigator.clipboard.writeText(l); toast("Link kopyalandı."); } catch { toast(l); } };
+    addEventListener("beforeinstallprompt", e => { e.preventDefault(); istek = e; ciz(); });
+    addEventListener("appinstalled", () => { istek = null; if (d.open) d.close(); ciz(); b.hidden = true; toast("Kuruldu. Artık " + (telefon ? "ana ekranından" : "uygulamalarının arasından") + " açabilirsin."); });
+    mod.addEventListener?.("change", ciz); ciz();
+  }
+
   function kur() {
+    kurulum();
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const sec = $("vitrinSec"); VITRIN.forEach((id, i) => { const b = el("button"); b.append(resim(id, 2)); b.setAttribute("aria-label", bul(id).ad); b.onclick = () => vitrin(i); sec.append(b); });
     $("vitrinDene").onclick = () => ac(VITRIN[vit]);

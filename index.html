@@ -215,7 +215,7 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
 
 <main id="home">
   <div id="mhome">
-    <header class="mtop"><h1>Last Touch</h1><button class="round" id="gear" aria-label="Uygulama hakkında" title="Uygulama hakkında"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.200M12 7.700v.1"/></svg></button></header>
+    <header class="mtop"><h1>Last Touch</h1><button id="uygIndir" aria-haspopup="dialog">Uygulamayı indir</button><button class="round" id="gear" aria-label="Uygulama hakkında" title="Uygulama hakkında"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.200M12 7.700v.1"/></svg></button></header>
     <div class="mscroll">
       <section data-gor="kesfet">
         <div class="acilis">
@@ -522,6 +522,10 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
     <button class="btn wide" id="ornekSec">Fotoğraf seç</button><button class="btn alt wide" id="ornekDene">Bu örnekle dene</button></div>
   <div class="ornekson"><h3>Bunlara da bak</h3><div id="ornekBenzer"></div></div>
 </dialog>
+<dialog id="kurPen" aria-labelledby="kurAd">
+  <div class="kurbas"><img src="simge-180.png" alt="" width="60" height="60" loading="lazy"><div><h2 id="kurAd">Last Touch'ı indir</h2><p id="kurSoz"></p></div></div>
+  <ol id="kurAdim"></ol><p class="hint" id="kurNot"></p>
+  <button class="btn" id="kurYap" hidden>İndir ve kur</button><button class="btn alt" id="kurLink" hidden>Linki kopyala</button><button class="btn alt" id="kurKapat">Kapat</button></dialog>
 <dialog id="info" aria-labelledby="infoAd"><h2 id="infoAd">Last Touch</h2>
   <p>Fotoğraf ve videoların bu cihazda işlenir, hiçbir yere gönderilmez. Bazı özelliklerin yapay zekâ dosyası ilk kullanımda iner ve sonra internetsiz çalışır.</p>
   <p id="infoSize"></p>
