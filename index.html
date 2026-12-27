@@ -220,7 +220,8 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
           <div class="vkutu"><div id="vitrin" class="compare"><div class="layer after"><img src="o-yuz-2.jpg" alt="Yüzü netleştir, sonrası"></div><div class="layer before"><img src="o-yuz-1.jpg" alt="Yüzü netleştir, öncesi"></div><div class="tag l">Öncesi</div><div class="tag r">Sonrası</div><input type="range" min="0" max="100" step="0.1" value="50" aria-label="Örneğin öncesini ve sonrasını karşılaştır"></div></div>
           <div id="kutular"><button data-ornek="arka"><img src="o-kutu-arka.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Arka planı sil</span></button><button data-ornek="sil"><img src="o-kutu-sil.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Nesne sil</span></button><button data-ornek="net"><img src="o-kutu-net.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Netleştir</span></button><button data-ornek="renkli"><img src="o-kutu-renkli.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Eskiyi renklendir</span></button></div>
         </div>
-        <section id="devam" hidden><h2>Kaldığın yerden devam et</h2><div id="devamListe"></div></section>
+        <button id="senaAc" class="asatir" data-ton="gul"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.6M15 10v.6M8.7 14.3a4.2 4.2 0 0 0 6.6 0"/></svg><span class="ayazi"><b>Senâ'nın Yeri</b><small>Yüz rötuşu. Her ayar ayrı, sonuç doğal.</small></span></button>
+<section id="devam" hidden><h2>Kaldığın yerden devam et</h2><div id="devamListe"></div></section>
         <div class="gez"><h2>Örneklerde gez</h2><p>Beğendiğine dokun, öncesini gör, istersen o örnekle dene.</p></div>
         <div id="konular" role="group" aria-label="Konu seç"></div>
         <div id="cards"></div>
@@ -331,14 +332,8 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
       </div>
       <div data-p="yuz" hidden>
         <fieldset><legend>Yüzleri gizle ya da netleştir</legend><div class="seg five"><label><input type="radio" name="face" value="none"><span>Aynı</span></label><label><input type="radio" name="face" value="sharp"><span>Netleştir</span></label><label><input type="radio" name="face" value="pixel"><span>Mozaik</span></label><label><input type="radio" name="face" value="blur"><span>Bulanık</span></label><label><input type="radio" name="face" value="black"><span>Siyah</span></label></div></fieldset>
-        <label class="ctl"><span>Göz altını düzelt <output></output></span><input data-k="eye" type="range" min="0" max="100"></label>
-        <label class="ctl"><span>Cildi yumuşat <output></output></span><input data-k="skin" type="range" min="0" max="100"></label>
-        <label class="ctl"><span>Dişleri beyazlat <output></output></span><input data-k="teeth" type="range" min="0" max="100"></label>
-        <label class="ctl"><span>Gözleri parlat <output></output></span><input data-k="gl" type="range" min="0" max="100"></label>
-        <label class="ctl"><span>Ruj <output></output></span><input data-k="lip" type="range" min="0" max="100"></label>
-        <div class="seg four" id="lipbox"><label><input type="radio" name="lipc" value="#b5283c"><span>Kırmızı</span></label><label><input type="radio" name="lipc" value="#c9566f"><span>Gül</span></label><label><input type="radio" name="lipc" value="#a8604f"><span>Ten rengi</span></label><label><input type="radio" name="lipc" value="#7a1f3d"><span>Bordo</span></label></div>
-        <label class="check" style="margin:var(--b12) 0"><input id="red" type="checkbox"> Kırmızı gözü düzelt</label>
-        <p class="hint">Netleştirme ayrıntıyı tahmin eder, yüz değişebilir. Yüz gizliyorsan sonucu kontrol et; kaçan olursa Araçlar içindeki Parmağınla gizle ile kapat.</p>
+<p class="hint">Netleştirme ayrıntıyı tahmin eder, yüz değişebilir. Yüz gizliyorsan sonucu kontrol et; kaçan olursa Araçlar içindeki Parmağınla gizle ile kapat.</p>
+<fieldset><legend>Yüz rötuşu</legend><button class="btn alt wide" id="senaGit">Senâ'nın Yeri'ni aç</button></fieldset>
       </div>
       <div data-p="arka" hidden>
         <fieldset><legend>Arka plan</legend><div class="seg three"><label><input type="radio" name="bg" value="none"><span>Aynı</span></label><label><input type="radio" name="bg" value="sharp"><span>Netleştir</span></label><label><input type="radio" name="bg" value="blur"><span>Bulanık</span></label><label><input type="radio" name="bg" value="clear"><span>Sil</span></label><label><input type="radio" name="bg" value="color"><span>Düz renk</span></label><label><input type="radio" name="bg" value="photo"><span>Fotoğraf</span></label><label><input type="radio" name="bg" value="gray"><span>Siyah beyaz</span></label></div><button class="btn alt wide" id="bgpick" hidden>Arka plan fotoğrafını seç</button><input id="bgfile" type="file" accept="image/*" hidden></fieldset>
@@ -349,9 +344,8 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
         <div class="thead" id="thead" hidden><button id="tback">‹ Araçlar</button><b id="tname"></b></div><p class="hint" id="tsoz"></p>
         <div id="photoTools" class="tgrid">
           <section class="tgroup" data-ton="gul"><h3>Kişi</h3><div class="tlist">
-            <button data-tool="cilt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 10v.5M15 10v.5M8.8 14a4 4 0 0 0 6.4 0"/></svg><span>Cilt ve diş</span></button>
+            <button data-tool="sena"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 10v.5M15 10v.5M8.8 14a4 4 0 0 0 6.4 0"/></svg><span>Senâ'nın Yeri</span></button>
             <button data-tool="vesika"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><circle cx="12" cy="10" r="2.6"/><path d="M8 17.5a4 4 0 0 1 8 0"/></svg><span>Vesikalık</span></button>
-            <button data-tool="makyaj"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20.5v-8h6v8zM10 12.5V7l4-3.5v9M7.5 20.5h9"/></svg><span>Ruj ve gözler</span></button>
           </div></section>
           <section class="tgroup" data-ton="adacayi"><h3>Nesne ve arka plan</h3><div class="tlist">
             <button data-tool="sil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 19-4-4a1.5 1.5 0 0 1 0-2.1l8.4-8.4a1.5 1.5 0 0 1 2.1 0l4.5 4.5a1.5 1.5 0 0 1 0 2.1L12 19zM8.5 9l6.5 6.5M8 19h12"/></svg><span>Nesne sil</span></button>
@@ -407,7 +401,21 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
 <button data-tool="durum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500M4 15.500V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.500M3 12h3M10.500 12h3M18 12h3"/></svg><span>Durum için böl</span></button>
           </div></section>
         </div>
-<div id="tpanels"><div data-t="sil" data-title="Nesne sil" hidden>        <fieldset>
+<div id="tpanels"><div data-t="sena" data-title="Senâ'nın Yeri" hidden><div class="tools" style="margin:var(--b12) 0 var(--b20)"><button id="senaDogal" aria-pressed="false">Doğal rötuş</button><button id="senaSil">Hepsini sıfırla</button></div>
+<fieldset><legend>Cilt</legend>
+<label class="ctl"><span>Sivilce ve lekeyi azalt <output></output></span><input data-k="leke" type="range" min="0" max="100"></label>
+<label class="ctl"><span>Parlamayı azalt <output></output></span><input data-k="par" type="range" min="0" max="100"></label>
+<label class="ctl"><span>Cildi yumuşat <output></output></span><input data-k="skin" type="range" min="0" max="100"></label></fieldset>
+<fieldset><legend>Göz</legend>
+<label class="ctl"><span>Göz altını düzelt <output></output></span><input data-k="eye" type="range" min="0" max="100"></label>
+<label class="ctl"><span>Gözleri parlat <output></output></span><input data-k="gl" type="range" min="0" max="100"></label>
+<label class="check" style="margin:var(--b12) 0"><input id="red" type="checkbox"> Kırmızı gözü düzelt</label></fieldset>
+<fieldset><legend>Ağız</legend>
+<label class="ctl"><span>Dişleri beyazlat <output></output></span><input data-k="teeth" type="range" min="0" max="100"></label>
+<label class="ctl"><span>Ruj <output></output></span><input data-k="lip" type="range" min="0" max="100"></label>
+<div class="seg four" id="lipbox"><label><input type="radio" name="lipc" value="#b5283c"><span>Kırmızı</span></label><label><input type="radio" name="lipc" value="#c9566f"><span>Gül</span></label><label><input type="radio" name="lipc" value="#a8604f"><span>Ten rengi</span></label><label><input type="radio" name="lipc" value="#7a1f3d"><span>Bordo</span></label></div></fieldset>
+<p class="hint">Fotoğraftaki bütün yüzlere uygulanır. Leke ayarı ben ve çilleri de azaltabilir.</p></div>
+<div data-t="sil" data-title="Nesne sil" hidden>        <fieldset>
           <label class="ctl"><span>Fırça boyutu</span><input id="esize" type="range" min="8" max="120" value="36"></label>
           <div class="tools"><button id="erase" aria-pressed="false">Silinecek yeri boya</button><button id="eclear">Silmeleri kaldır</button></div>
           <p class="hint">Nesneyi gölgesiyle birlikte boya ya da çevresini çiz. Küçük nesnelerde ve sade zeminde daha iyi olur. İlk seferde 14 MB iner.</p></fieldset></div>

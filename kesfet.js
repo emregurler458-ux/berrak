@@ -57,10 +57,13 @@ const Kesfet = (() => {
       ["perspektif", "Perspektif düzelt", "Arkaya yatan binayı, tabelayı ve tabloyu dik gösterir.", "eğik bina yamuk dik mimari tablo tabela düzelt", git("perspektif")],
       ["#studyoAc", "Stüdyo", "Katman, fırça ve seçimle ayrıntılı çalışırsın.", "photoshop katman fırça maske elle seçim", { tab: "arac", run: () => $("studio").click() }]]],
     ["Yüzüm güzel çıksın", [
-      ["cilt", "Cilt ve diş", "Cildi yumuşatır, dişleri beyazlatır.", "pürüz sivilce leke beyazlat yüz pürüzsüz rötuş güzel", { tab: "yuz", set: { skin: .4, teeth: .4 } }],
+      ["sena", "Senâ'nın Yeri", "Yüz rötuşu. Her ayar ayrı, sonuç doğal.", "rötuş yüz güzel doğal sena makyaj cilt", git("sena")],
+      ["t:yuz", "Sivilce ve lekeyi azalt", "Küçük lekeleri çevresindeki tenle kapatır.", "sivilce leke akne pürüz cilt yüz", git("sena", { set: { leke: .6 } })],
+      ["t:yuz", "Parlamayı azalt", "Alın, burun ve yanaktaki yağlı parlamayı alır.", "parlak yağlı mat cilt yüz ter", git("sena", { set: { par: .5 } })],
+      ["t:yuz", "Cilt ve diş", "Cildi yumuşatır, dişleri beyazlatır.", "pürüz beyazlat yüz pürüzsüz rötuş güzel", git("sena", { set: { skin: .4, teeth: .4 } })],
       ["t:yuz", "Göz altını düzelt", "Göz altındaki koyuluğu azaltır.", "morluk torba yorgun yüz güzel", GO.goz],
-      ["makyaj", "Ruj ve gözler", "Dudağa renk verir, gözleri parlatır.", "makyaj dudak yüz güzel", { tab: "yuz", set: { lip: .45, gl: .4 } }],
-      ["t:yuz", "Kırmızı gözü düzelt", "Flaştan kızaran gözü düzeltir.", "flaş", { tab: "yuz", set: { red: true } }]]],
+      ["t:yuz", "Ruj ve gözler", "Dudağa renk verir, gözleri parlatır.", "makyaj dudak yüz güzel", git("sena", { set: { lip: .45, gl: .4 } })],
+      ["t:yuz", "Kırmızı gözü düzelt", "Flaştan kızaran gözü düzeltir.", "flaş", git("sena", { set: { red: true } })]]],
     ["Sil, gizle, arkayı değiştir", [
       ["sil", "Nesne sil", "Boyadığın kişiyi ya da eşyayı çıkarır.", "kaldır temizle leke sivilce yok et insan çıkar yazıyı tarihi arkadaki adam kişi turist", GO.sil, "sil"],
       ["zemin", "Arka planı sil", "Kişi ya da eşya kalır, arkası boş olur.", "arka fon dekupe saydam zemin", GO.arka, "arka"],
@@ -294,7 +297,7 @@ const Kesfet = (() => {
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const kaydir = vitrin();
     for (const [i, [k, ad]] of KONU.entries()) { const b = el("button", "pill", ad); b.dataset.ton = KTON[i]; b.setAttribute("aria-pressed", k === ""); b.onclick = () => { konu = k; [...$("konular").children].forEach(q => q.setAttribute("aria-pressed", q === b)); duvar(); }; $("konular").append(b); }
-    document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar");
+    document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar"); $("senaAc").onclick = () => ask(git("sena"));
     $("aracAra").oninput = e => { araclar(e.target.value); const n = $("aracListe").querySelectorAll("button").length; $("aracSay").textContent = !e.target.value.trim() ? "" : n === ARAC.reduce((t, [, l]) => t + l.length, 0) ? "Bütün araçlar. Ne yapmak istediğini yaz." : n ? n + " araç bulundu." : "Araç bulunamadı."; };
     for (const k of [$("vitrin"), $("ornekKiyas")]) { const s = k.querySelector("input"), oku = () => etiket(k, +s.value); s.addEventListener("input", oku); for (const t of ["pointerdown", "pointermove"]) k.addEventListener(t, oku); } $("ornekKapat").onclick = kapat; $("ornek").addEventListener("close", () => film(null)); $("ornek").onclick = e => { if (e.target === $("ornek")) kapat(); };
     $("ornekSec").onclick = () => ask(simdi.go); // dosya seçilince pencere kapanır, vazgeçerse örnekte kalır

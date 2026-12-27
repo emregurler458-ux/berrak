@@ -79,14 +79,15 @@ const AracFoto = (() => {
   }
 
   /* ---- Cilt ---- */
-  function skin(c, faces, s, R = FULL) {
+  // tur: "" yumuşatma, "leke" sivilce ve leke, "par" parlama. Üçü de aynı ten haritasını kullanır
+  function skin(c, faces, s, R = FULL, tur = "") {
     s = clamp(+s || 0, 0, 1); if (!s || !faces || !faces.length) return c;
     const W = c.width, H = c.height, all = faces.map(f => frame(f, W, H, R)).filter(F => F && F.S >= 12);
-    for (const F of all) smoothFace(c, F, all, s);
+    for (const F of all) smoothFace(c, F, all, s, tur);
     return c;
   }
   const FACE = [.42, 1.22, 1.47], NECK = [2.05, .8, .8]; // merkez q, yarıçap p, yarıçap q
-  function smoothFace(c, F, all, s) {
+  function smoothFace(c, F, all, s, tur) {
     const S = F.S, ring = []; for (const [q, rp, rq] of [FACE, NECK]) for (let i = 0; i < 24; i++) ring.push(F.from(F.p0 + Math.cos(i * Math.PI / 12) * rp, q + Math.sin(i * Math.PI / 12) * rq));
     const roi = around(ring, 1, c.width, c.height); if (!roi) return;
     const refs = cheeks(c, F); if (!refs) return;
@@ -107,9 +108,12 @@ const AracFoto = (() => {
     // Sivilce ve lekeler ten sayılsın diye benzerlik biraz yayılır
     const near1 = AI.box(sim, mw, mh, Math.max(1, Math.round(Sk * .045))), M = new Float32Array(n); let any = 0;
     for (let i = 0; i < n; i++) { M[i] = geo[i] * soft(near1[i], .4, .8); any += M[i]; } if (any < 12) return;
+    const Yr = refs.reduce((a, r) => a + r.Y, 0) / refs.length, T = [];
+    if (tur) (tur === "leke" ? spots : shine)(D, Y, geo, sim, M, mw, mh, Sk, refs, T);
+    else {
     // 2) Ne kadar: kenar koruyan süzgeç, ölçüsü kişinin kendi parlaklığına göre
-    const Yr = refs.reduce((a, r) => a + r.Y, 0) / refs.length, eps = (.075 * Yr + 1.5) ** 2, r = Math.max(2, Math.round(Sk * .11)), bx = a => AI.box(a, mw, mh, r), mul = f => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i); return bx(a); };
-    const wt = mul(i => M[i] + 1e-4), mY = mul(i => (M[i] + 1e-4) * Y[i]), vY = mul(i => (M[i] + 1e-4) * Y[i] * Y[i]), T = [];
+    const eps = (.075 * Yr + 1.5) ** 2, r = Math.max(2, Math.round(Sk * .11)), bx = a => AI.box(a, mw, mh, r), mul = f => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i); return bx(a); };
+    const wt = mul(i => M[i] + 1e-4), mY = mul(i => (M[i] + 1e-4) * Y[i]), vY = mul(i => (M[i] + 1e-4) * Y[i] * Y[i]);
     for (let i = 0; i < n; i++) { mY[i] /= wt[i]; vY[i] = Math.max(0, vY[i] / wt[i] - mY[i] * mY[i]); }
     for (let j = 0; j < 3; j++) {
       const mc = mul(i => (M[i] + 1e-4) * D[i * 4 + j]), cv = mul(i => (M[i] + 1e-4) * D[i * 4 + j] * Y[i]);
@@ -119,9 +123,10 @@ const AracFoto = (() => {
     }
     // Belirgin çizgi, ben ve saç teli yerinde kalsın
     for (let i = 0; i < n; i++) if (M[i] > 0) { const d = Math.abs(luma(T[0][i], T[1][i], T[2][i])) / (Yr + 4), g = 1 - soft(d, .13, .3); for (let j = 0; j < 3; j++) T[j][i] *= g; }
+    }
     // 3) Leke çoğunlukla gider, gözenek yalnızca biraz azalır
-    const fine = k < .8, K = new Float32Array(n), r1 = Math.max(1, Math.round(Sk * .013)), lo = new Int32Array(mh).fill(mw), hi = new Int32Array(mh).fill(-1);
-    for (let j = 0; j < 3; j++) { const b = AI.box(T[j], mw, mh, r1), o = T[j]; for (let i = 0; i < n; i++) o[i] = s * M[i] * (b[i] * .82 + (o[i] - b[i]) * .3); }
+    const fine = !tur && k < .8, K = new Float32Array(n), r1 = Math.max(1, Math.round(Sk * .013)), lo = new Int32Array(mh).fill(mw), hi = new Int32Array(mh).fill(-1);
+    for (let j = 0; j < 3; j++) { if (tur) { for (let i = 0; i < n; i++) T[j][i] *= s; continue; } const b = AI.box(T[j], mw, mh, r1), o = T[j]; for (let i = 0; i < n; i++) o[i] = s * M[i] * (b[i] * .82 + (o[i] - b[i]) * .3); }
     if (fine) for (let i = 0; i < n; i++) K[i] = M[i] * s * .32;
     for (let y = 0, i = 0; y < mh; y++) for (let x = 0; x < mw; x++, i++) if (K[i] > .02 || Math.abs(T[0][i]) > .15 || Math.abs(T[1][i]) > .15 || Math.abs(T[2][i]) > .15) { if (x < lo[y]) lo[y] = x; if (x > hi[y]) hi[y] = x; }
     // 4) Düzeltme haritası tam boya eklenir, ince doku fotoğrafın kendisinden gelir
@@ -141,6 +146,29 @@ const AracFoto = (() => {
       }
       x2.putImageData(id, l + L, t + y);
     }
+  }
+
+  // Sivilce ve leke: çevresinin her yönünden koyu ya da kızıl olan küçük yuvarlak yer. Kırışık ve saç teli çizgidir, kendi doğrultusunda aynı renkte sürer; ona dokunulmaz
+  function spots(D, Y, geo, sim, M, w, h, Sk, refs, T) {
+    const n = w * h, H = new Float32Array(n), ten = refs.reduce((a, r) => a + r.Y, 0) / refs.length + 4, red = new Float32Array(n), YON = [[1, 0], [.707, .707], [0, 1], [-.707, .707]];
+    for (let i = 0; i < n; i++) red[i] = (D[i * 4] - D[i * 4 + 1]) / (Y[i] + 8);
+    for (const ro of [.05, .085, .13]) {
+      const d = Math.round(ro * Sk); if (d < 2) continue; const r = Math.max(1, Math.round(d * .38)), a = AI.box(Y, w, h, r), q = AI.box(red, w, h, r), G = new Float32Array(n), kay = YON.map(([x, y]) => Math.round(y * d) * w + Math.round(x * d));
+      for (let y = d; y < h - d; y++) for (let x = d; x < w - d; x++) { const i = y * w + x; if (M[i] < .15) continue; let dk = 1, kz = 1, bos = false;
+        for (const o of kay) { const e = i - o, g = i + o; if (geo[e] < .2 || geo[g] < .2) { bos = true; break; } dk = Math.min(dk, (Math.min(a[e], a[g]) - a[i]) / ten); kz = Math.min(kz, q[i] - Math.max(q[e], q[g])); }
+        if (!bos) G[i] = Math.max(soft(dk, .02, .06), soft(kz, .03, .08)) * soft(M[i], .15, .4); }
+      const b = AI.box(G, w, h, Math.max(1, Math.round(d * .7))); for (let i = 0; i < n; i++) H[i] = Math.max(H[i], Math.min(1, b[i] * 4.5));
+    }
+    const yum = AI.box(H, w, h, 1), r = Math.max(3, Math.round(Sk * .15)), g = new Float32Array(n), wt = new Float32Array(n), r1 = Math.max(1, Math.round(Sk * .02));
+    for (let i = 0; i < n; i++) wt[i] = M[i] * (1 - yum[i]) ** 2 + 1e-4; const ws = AI.box(wt, w, h, r);
+    for (let j = 0; j < 3; j++) { for (let i = 0; i < n; i++) g[i] = D[i * 4 + j] * wt[i]; const m = AI.box(g, w, h, r); for (let i = 0; i < n; i++) g[i] = D[i * 4 + j]; const a = AI.box(g, w, h, r1), o = T[j] = new Float32Array(n); for (let i = 0; i < n; i++) if (yum[i] > .01) o[i] = (m[i] / ws[i] - a[i] - (g[i] - a[i]) * .85) * yum[i] * Math.min(1, M[i] * 2.5); }
+  }
+  // Parlama: tenden hem açık hem renksiz yer. Işığın yönü kalsın diye tümü değil, fazlası alınır
+  function shine(D, Y, geo, sim, M, w, h, Sk, refs, T) {
+    const n = w * h, e = refs.reduce((a, r) => r.Y > a.Y ? r : a), r = Math.max(1, Math.round(Sk * .03)), yay = AI.box(sim, w, h, Math.max(2, Math.round(Sk * .2))), G = new Float32Array(n), c = [0, 1, 2].map(j => { const g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = D[i * 4 + j]; return AI.box(g, w, h, r); });
+    for (let i = 0; i < n; i++) { if (!geo[i]) continue; const y = luma(c[0][i], c[1][i], c[2][i]), sum = c[0][i] + c[1][i] + c[2][i] + 6; G[i] = geo[i] * soft(yay[i], .2, .5) * soft(y / (e.Y + 4), 1.08, 1.4) * soft(e.cr - c[0][i] / sum, .004, .03); }
+    const m = AI.box(AI.box(G, w, h, r), w, h, r);
+    for (let j = 0; j < 3; j++) { const o = T[j] = new Float32Array(n); for (let i = 0; i < n; i++) if (m[i] > .01) { const y = luma(c[0][i], c[1][i], c[2][i]), hedef = y - Math.max(0, y - 1.1 * e.Y) * .6; o[i] = (e.rgb[j] / (e.Y + .001) * hedef * .4 + c[j][i] * hedef / (y + .001) * .6 - c[j][i]) * m[i]; } }
   }
 
   /* ---- Diş ---- */

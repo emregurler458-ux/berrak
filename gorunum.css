@@ -416,6 +416,7 @@ html,body{height:100%}#home{height:100%}
 #kutular span{position:absolute;inset:auto 0 0;padding:var(--b4) var(--b12);background:var(--ortu);font-weight:600;line-height:1.35;text-align:left}
 #kutular button:active img{opacity:.85}
 
+#senaAc{width:calc(100% - 40px);margin-top:var(--b16);padding:var(--b8) var(--b12);border:0;border-radius:var(--kose-m);background:var(--t)}
 #devam{margin-top:var(--b40)}
 #devamListe{display:flex;gap:var(--b8);margin:var(--b12) -20px 0;padding:0 var(--b20);overflow-x:auto;scrollbar-width:none}
 #devamListe button{flex:none;width:92px;height:92px}
@@ -507,7 +508,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(min-width:640px){
   [data-gor]>*{margin-left:var(--b32);margin-right:var(--b32)}
   #konular,.kinds{padding:0 var(--b16)}
-  #hepsiArac{width:auto}
+  #hepsiArac{width:auto}#senaAc{width:calc(100% - 64px)}
   #cards{gap:var(--b20)}
   #vidler{grid-template-columns:repeat(4,1fr)}
   #aracListe{columns:2;column-gap:var(--b40)}
