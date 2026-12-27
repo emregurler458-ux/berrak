@@ -28,6 +28,10 @@ h1, h2 { line-height: 1.15; margin: 0; text-wrap: balance; }
 .levha h1 { font-size: 1.9rem; font-weight: 800; }
 .ince { background: none; border: 0; color: #fff; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; padding: 0 6px; }
 .levha :focus-visible { outline-color: var(--sari); outline-offset: 0; }
+/* Trafikteki "ana yol" (öncelik) levhasıyla */
+.oncelik { display: flex; align-items: center; gap: 14px; margin: 12px 0 0; padding: 14px 18px; border-radius: 14px;
+  background: var(--asfalt); color: #fff; font-size: 1.6rem; font-weight: 800; line-height: 1.15; }
+.oncelik svg { width: 46px; height: 46px; flex: none; }
 h2 { font-size: 1.35rem; font-weight: 800; margin: 28px 0 16px; }
 
 /* Adımlar bir yolun üstünde ilerler, yol P levhasında biter */
