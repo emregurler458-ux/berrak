@@ -164,12 +164,12 @@ const Kesfet = (() => {
   }
 
   /* Fotoğrafın izi: renkleri kalan, ışığı eşitlenmiş çok yumuşak küçük bir resim. Panelin arkasında durur.
-     Işığı fotoğrafa göre değişmez (koyu fotoğraf paneli karartmaz) ve hiçbir yeri 230'dan koyu olamaz: yazı her fotoğrafta okunur. */
+     Işığı fotoğrafa göre değişmez (beyaz fotoğraf paneli ağartmaz) ve hiçbir yeri 54'ten açık olamaz: yazı her fotoğrafta okunur. */
   function izle(m) {
     const n = 7, tuval = b => { const c = el("canvas"); c.width = c.height = b; return [c, c.getContext("2d", { willReadFrequently: b === n })]; }; let [c, x] = tuval(48); x.fillStyle = "#fff"; x.fillRect(0, 0, 48, 48); x.drawImage(m, 0, 0, 48, 48);
     let [k, y] = tuval(n); y.imageSmoothingQuality = "high"; y.drawImage(c, 0, 0, n, n); const r = y.getImageData(0, 0, n, n), d = r.data, isik = i => d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114, sinir = (v, a) => Math.max(-a, Math.min(a, v)); let ort = 0; const renk = [0, 0, 0];
     for (let i = 0; i < d.length; i += 4) { const q = isik(i); ort += q / (n * n); for (let j = 0; j < 3; j++) renk[j] += (d[i + j] - q) / (n * n); }
-    for (let i = 0; i < d.length; i += 4) { const q = isik(i), w = 245 + sinir((q - ort) * .12, 9), s = [0, 1, 2].map(j => w + sinir((d[i + j] - q) * .42 + renk[j] * .25, 36)), eksik = 230 - (s[0] * .299 + s[1] * .587 + s[2] * .114); for (let j = 0; j < 3; j++) d[i + j] = s[j] + Math.max(0, eksik); }
+    for (let i = 0; i < d.length; i += 4) { const q = isik(i), w = sinir((q - ort) * .06, 5), s = [38, 50, 69].map((v, j) => v + w + sinir((d[i + j] - q) * .16 + renk[j] * .1, 13)), fazla = s[0] * .299 + s[1] * .587 + s[2] * .114 - 54; for (let j = 0; j < 3; j++) d[i + j] = s[j] - Math.max(0, fazla); }
     y.putImageData(r, 0, 0); for (const b of [24, 48, 96]) { [c, x] = tuval(b); x.imageSmoothingQuality = "high"; x.drawImage(k, 0, 0, b, b); k = c; } return `url(${k.toDataURL("image/jpeg", .9)})`;
   }
   let izi = "";
@@ -276,8 +276,23 @@ const Kesfet = (() => {
     mod.addEventListener?.("change", ciz); ciz();
   }
 
+  /* Ayarlar: her satır gerçekten bir iş yapar, boş bağlantı konmaz */
+  function ayarlar() {
+    const d = $("info"), mb = n => n < 1048576 ? "1 MB'tan az" : (n / 1048576).toLocaleString("tr", { maximumFractionDigits: 0 }) + " MB";
+    const olc = async () => {
+      Depo.usage().then(u => $("ayYer").textContent = u.count ? u.count + " kayıt, " + mb(u.bytes) : "Henüz kayıt yok.").catch(() => $("ayYer").textContent = "Kayıtların okunamadı.");
+      let n = 0, s = 0; try { for (const k of await caches.keys()) s = Math.max(s, +k.match(/^berrak-(\d+)$/)?.[1] || 0); if (await caches.has("modeller-1")) { const c = await caches.open("modeller-1"); for (const q of await c.keys()) n += (await (await c.match(q)).blob()).size; } } catch { /* gizli sekme */ }
+      $("infoSize").textContent = n ? mb(n) + ". Gerektiğinde yeniden iner." : "İnmiş dosya yok."; $("infoDel").disabled = !n; $("aySurum").textContent = s ? "Last Touch, sürüm " + s : "Last Touch";
+    };
+    $("gear").onclick = () => { $("ayIndir").hidden = $("uygIndir").hidden; $("infoDel").disabled = true; $("ayYer").textContent = $("infoSize").textContent = "Bakılıyor"; d.showModal(); d.scrollTop = 0; olc(); };
+    $("infoClose").onclick = () => d.close(); d.onclick = e => { if (e.target === d) d.close(); };
+    $("ayIndir").onclick = () => { d.close(); $("uygIndir").click(); }; $("ayIsler").onclick = () => { d.close(); goster("isler"); };
+    $("ayPaylas").onclick = async () => { if (navigator.share && matchMedia("(pointer:coarse)").matches) try { return await navigator.share({ title: "Last Touch", url: location.origin + location.pathname }); } catch (e) { if (e.name === "AbortError") return; } $("kurLink").click(); };
+    $("infoDel").onclick = async () => { $("infoDel").disabled = true; await caches.delete("modeller-1").catch(() => {}); $("infoSize").textContent = "Silindi. Gerektiğinde yeniden iner."; };
+  }
+
   function kur() {
-    kurulum();
+    kurulum(); ayarlar();
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const sec = $("vitrinSec"); VITRIN.forEach((id, i) => { const b = el("button"); b.append(resim(id, 2)); b.setAttribute("aria-label", bul(id).ad); b.onclick = () => vitrin(i); sec.append(b); });
     $("vitrinDene").onclick = () => ac(VITRIN[vit]);

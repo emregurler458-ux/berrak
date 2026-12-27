@@ -35,7 +35,7 @@ const Studio = (() => {
   function draw() { if (!raf) raf = requestAnimationFrame(paint); }
   function paint() {
     raf = 0; if (!D) return; if (st?.dirty) apply(); const W = view.width, H = view.height, r = devicePixelRatio || 1;
-    vx.setTransform(1, 0, 0, 1, 0, 0); vx.fillStyle = "#f7f2f0"; vx.fillRect(0, 0, W, H); vx.setTransform(r, 0, 0, r, 0, 0);
+    vx.setTransform(1, 0, 0, 1, 0, 0); vx.fillStyle = "#1e242e"; vx.fillRect(0, 0, W, H); vx.setTransform(r, 0, 0, r, 0, 0);
     vx.fillStyle = checker(); vx.fillRect(PX, PY, D.w * Z, D.h * Z);
     vx.imageSmoothingEnabled = Z < 3; vx.drawImage(flat(), PX, PY, D.w * Z, D.h * Z);
     if (D.sel) { if (!edge) edge = outline(D.sel); vx.drawImage(edge, PX, PY, D.w * Z, D.h * Z); }
@@ -128,7 +128,7 @@ const Studio = (() => {
     const box = document.createElement("div"), k = mk(256, curves ? 256 : 90), x = g2(k), k2 = Math.min(1, 400 / Math.max(c.width, c.height)), s = mk(Math.max(1, c.width * k2 | 0), Math.max(1, c.height * k2 | 0)); g2(s).drawImage(c, 0, 0, s.width, s.height);
     const d = g2(s).getImageData(0, 0, s.width, s.height).data, H = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) if (d[i + 3]) H[(d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) | 0]++; const M = Math.max(...[...H].sort((a, b) => a - b).slice(0, 252), 1);
     let ch = "rgb", at = -1; k.className = "plot";
-    const show = () => { x.fillStyle = "#fcf2f2"; x.fillRect(0, 0, 256, k.height); x.fillStyle = "#d9c3c8"; H.forEach((v, i) => { const h = Math.min(1, v / M) * k.height; x.fillRect(i, k.height - h, 1, h); }); if (!curves) return; const f = spline(curves[ch]); x.strokeStyle = { rgb: "#2b1c20", r: "#c22f2f", g: "#23763a", b: "#2b5fc0" }[ch]; x.lineWidth = 2; x.beginPath(); for (let i = 0; i < 256; i++) x.lineTo(i, 255 - lim(f(i / 255), 0, 1) * 255); x.stroke(); x.fillStyle = "#b9546a"; for (const [a, b] of curves[ch]) { x.beginPath(); x.arc(a * 255, 255 - b * 255, 6, 0, 7); x.fill(); } };
+    const show = () => { x.fillStyle = "#141c28"; x.fillRect(0, 0, 256, k.height); x.fillStyle = "#4b5a72"; H.forEach((v, i) => { const h = Math.min(1, v / M) * k.height; x.fillRect(i, k.height - h, 1, h); }); if (!curves) return; const f = spline(curves[ch]); x.strokeStyle = { rgb: "#f3f6fa", r: "#ff8f86", g: "#8fd69c", b: "#8fbcff" }[ch]; x.lineWidth = 2; x.beginPath(); for (let i = 0; i < 256; i++) x.lineTo(i, 255 - lim(f(i / 255), 0, 1) * 255); x.stroke(); x.fillStyle = "#f0a3b1"; for (const [a, b] of curves[ch]) { x.beginPath(); x.arc(a * 255, 255 - b * 255, 6, 0, 7); x.fill(); } };
     if (curves) {
       const seg = document.createElement("div"); seg.className = "s-seg"; for (const [v, n] of [["rgb", "Tümü"], ["r", "Kırmızı"], ["g", "Yeşil"], ["b", "Mavi"]]) { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-pressed", v === ch); b.onclick = () => { ch = v; seg.querySelectorAll("button").forEach(z => z.setAttribute("aria-pressed", z === b)); show(); }; seg.append(b); } box.append(seg);
       const pos = e => { const r = k.getBoundingClientRect(); return [lim((e.clientX - r.left) / r.width, 0, 1), lim(1 - (e.clientY - r.top) / r.height, 0, 1)]; };
