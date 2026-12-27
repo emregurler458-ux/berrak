@@ -145,7 +145,7 @@ legend{font-weight:600}
 #kurPen .btn{width:100%;margin-top:var(--b8)}#kurYap{margin-top:var(--b20)}
 
 /* Belge tarama: --ar canvas oranı, köşeler #scanBox içinde yüzdeyle durur */
-#scan{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:max(var(--b12),env(safe-area-inset-top)) var(--b16) calc(var(--b12) + env(safe-area-inset-bottom));border:0;background:var(--tas);color:var(--text);overflow:auto}
+#scan{width:100vw;height:100%;max-width:none;max-height:none;margin:0;padding:max(var(--b12),env(safe-area-inset-top)) var(--b16) calc(var(--b12) + env(safe-area-inset-bottom));border:0;background:var(--tas);color:var(--text);overflow:auto}
 #scan[open]{display:flex;flex-direction:column;gap:var(--b12)}
 #scan>*{flex:none}
 #scan h2{font-size:var(--yazi-baslik)}
@@ -374,13 +374,14 @@ h1,h2,legend,.thead b{letter-spacing:-.01em}
 
 /* ---------- Ana ekran ---------- */
 /* Telefonda üstte ad, altta bölümler; bilgisayarda ikisi tek satır. Kayan yer .mscroll */
-#home{height:100vh;height:100dvh}
+/* Tam ekranlar yüksekliği yüzdeyle alır: Android'de kurulu uygulamada 100dvh 56 piksel fazla çıkıyor, alt çubuk ekrandan taşıyordu */
+html,body{height:100%}#home{height:100%}
 #mhome{--ust:calc(60px + env(safe-area-inset-top));--alt:calc(65px + env(safe-area-inset-bottom));display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);height:100%}
 #mhome svg,#ornek .round svg,#info svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:24px;height:24px}
 .mtop{grid-area:1/1;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:calc(var(--b8) + env(safe-area-inset-top)) var(--b8) var(--b4) var(--b20)}
 .mtop h1{font-size:34px;white-space:nowrap}
 .round{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;color:var(--text)}
-.mscroll{grid-area:1/1/-1/-1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:var(--ust) 0 calc(var(--alt) + var(--b32));scroll-padding:var(--ust) 0 var(--alt)}
+.mscroll{grid-area:1/1/-1/-1;min-height:0;container-type:size;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:var(--ust) 0 calc(var(--alt) + var(--b32));scroll-padding:var(--ust) 0 var(--alt)}
 [data-gor]>*{margin-left:var(--b20);margin-right:var(--b20)}
 [data-gor] h2{font-size:var(--yazi-buyuk);font-weight:700;line-height:1.2}
 .gez{margin-top:var(--b48)}
@@ -472,7 +473,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .mnav .btn{flex:1 0 auto;min-height:48px;margin-left:var(--b8);padding:0 var(--b20);border-radius:var(--kose-tam);white-space:nowrap}
 
 /* Örnek ekranı */
-#ornek{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0 0 calc(var(--b24) + env(safe-area-inset-bottom));border:0;background:var(--tas);color:var(--text);overflow-y:auto}
+#ornek{width:100vw;height:100%;max-width:none;max-height:none;margin:0;padding:0 0 calc(var(--b24) + env(safe-area-inset-bottom));border:0;background:var(--tas);color:var(--text);overflow-y:auto}
 #ornek[open]{animation:gel .28s cubic-bezier(.2,.7,.2,1)}
 @keyframes gel{from{opacity:0;transform:translateY(18px)}}
 #ornek::backdrop{background:rgba(10,15,23,.6)}
@@ -567,7 +568,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(prefers-reduced-motion:reduce){.res img+img{transition:none}#ornek[open]{animation:none}}
 
 /* Ayarlar: telefonda tam ekran, geniş ekranda pencere. Bölümler zeminden bir basamak açık, her satır bir iş */
-#info{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0 calc(var(--b16) + env(safe-area-inset-right)) calc(var(--b24) + env(safe-area-inset-bottom)) calc(var(--b16) + env(safe-area-inset-left));border:0;background:var(--tas);color:var(--text);overflow-y:auto;overscroll-behavior:contain}
+#info{width:100vw;height:100%;max-width:none;max-height:none;margin:0;padding:0 calc(var(--b16) + env(safe-area-inset-right)) calc(var(--b24) + env(safe-area-inset-bottom)) calc(var(--b16) + env(safe-area-inset-left));border:0;background:var(--tas);color:var(--text);overflow-y:auto;overscroll-behavior:contain}
 .aybas{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;margin:0 calc(var(--b8)*-1);padding:calc(var(--b4) + env(safe-area-inset-top)) 0 var(--b4);background:var(--tas)}
 .aybas h2{font-size:var(--yazi-baslik);font-weight:600;text-align:center}
 #info section{max-width:640px;margin:var(--b8) auto var(--b16);padding:var(--b16) var(--b16) var(--b4);border-radius:var(--kose-l);background:var(--deep)}
@@ -641,8 +642,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #ornek{background:var(--tas) var(--iz,none) center/cover no-repeat}
 #ornek .btn.alt{background:rgba(255,255,255,.14)}
 /* Açılış fotoğrafı ekranın en üstünden başlar, ad ve düğmeler onun üstünde durur */
-@media(max-width:699px){.acilis{display:flex;flex-direction:column}.vkutu{order:-1;margin-top:calc(var(--ust)*-1)}#vitrin{aspect-ratio:1.05}.aciyazi{padding:var(--b16) 0 0}}
+@media(max-width:699px){.acilis{display:flex;flex-direction:column}.vkutu{order:-1;margin-top:calc(var(--ust)*-1)}.aciyazi{padding:var(--b16) 0 0}
+  /* Fotoğraf, yazı ve dört kutudan kalan yeri alır: tarayıcı çubuğu açıkken de kutular alt çubuğun üstünde biter */
+  .acilis{min-height:calc(100vh - var(--ust) - var(--alt) - var(--b12));min-height:calc(100cqh + var(--b20))}.vkutu{display:grid;flex:1 0 240px;max-height:105vw}#vitrin{aspect-ratio:auto;max-height:none}}
+@media(max-width:699px) and (max-height:780px){#kutular button{aspect-ratio:1.6}}
 @media(min-width:700px){.vkutu{align-self:start;margin-top:calc(var(--ust)*-1)}#vitrin{height:calc(clamp(240px,66vh,760px) + var(--ust));border-radius:0 0 var(--kose-l) var(--kose-l)}}
+/* Yan tutulan telefonda kurulu uygulama: ekran 327 piksel yüksek */
+@media(orientation:landscape) and (max-height:385px){[data-gor] .aciyazi h2{font-size:var(--yazi-buyuk);letter-spacing:0}.aciyazi p{margin-top:var(--b4);font-size:var(--yazi-kucuk)}#kutular{margin-top:var(--b8)}#kutular span{padding:var(--b2) var(--b8);font-size:var(--yazi-kucuk)}#vitrin{height:calc(100cqh + var(--ust) + var(--b20))}}
 @media(max-width:900px),(max-height:520px){.side{background:none}.side::before{transform:scaleY(-1)}}
 @media(min-width:901px) and (min-height:521px){
   .mtop,.mnav{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}

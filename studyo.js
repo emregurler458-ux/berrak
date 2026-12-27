@@ -258,10 +258,11 @@ const Studio = (() => {
   }
   // Uzun yazı satırlara bölünür, sığmazsa küçülür; kenara dokununca da bütünü fotoğrafın içinde kalır
   function yaz(t, x, y) {
-    const c = mk(D.w, D.h), z = g2(c), en = D.w * .94; let p = opt.tsize, l, w;
-    for (; ; p *= .92) { z.font = `700 ${p}px Bahnschrift,"Segoe UI",system-ui,sans-serif`; l = [""]; for (const k of t.split(/\s+/)) { const n = l.at(-1) ? l.at(-1) + " " + k : k; if (l.at(-1) && z.measureText(n).width > en) l.push(k); else l[l.length - 1] = n; } w = Math.max(...l.map(s => z.measureText(s).width)); if (p < 7 || (w <= en && l.length * p * 1.18 <= D.h * .96)) break; }
-    const s = p * 1.18, h = l.length * s; x = lim(x, Math.min(w / 2 + D.w * .02, D.w / 2), Math.max(D.w - w / 2 - D.w * .02, D.w / 2)); y = lim(y, h / 2, Math.max(D.h - h / 2, h / 2));
-    z.direction = /^[^A-Za-z\u00c0-\u024f]*[\u0590-\u08ff]/.test(t) ? "rtl" : "ltr"; z.fillStyle = col; z.textBaseline = "middle"; z.textAlign = "center"; l.forEach((q, i) => z.fillText(q, x, y - h / 2 + s * (i + .5))); return c;
+    const c = mk(D.w, D.h), z = g2(c), en = D.w * .94; let p = opt.tsize, l, w, ust, alt; z.textBaseline = "middle"; z.textAlign = "center";
+    for (; ; p *= .92) { z.font = `700 ${p}px Bahnschrift,"Segoe UI",system-ui,sans-serif`; l = [""]; for (const k of t.split(/\s+/)) { const n = l.at(-1) ? l.at(-1) + " " + k : k; if (l.at(-1) && z.measureText(n).width > en) l.push(k); else l[l.length - 1] = n; } w = Math.max(...l.map(s => z.measureText(s).width));
+      /* harfler satırdan taşabilir, ne kadar taştığı telefonun yazı tipine göre değişir */ const b = (l.length - 1) * p * .59, k = p * .59; ust = b + Math.max(k, z.measureText(l[0]).actualBoundingBoxAscent + 2); alt = b + Math.max(k, z.measureText(l.at(-1)).actualBoundingBoxDescent + 2); if (p < 7 || (w <= en && l.length * p * 1.18 <= D.h * .96 && ust + alt <= D.h)) break; }
+    const s = p * 1.18, h = l.length * s; x = lim(x, Math.min(w / 2 + D.w * .02, D.w / 2), Math.max(D.w - w / 2 - D.w * .02, D.w / 2)); y = lim(y, ust, Math.max(D.h - alt, ust));
+    z.direction = /^[^A-Za-z\u00c0-\u024f]*[\u0590-\u08ff]/.test(t) ? "rtl" : "ltr"; z.fillStyle = col; l.forEach((q, i) => z.fillText(q, x, y - h / 2 + s * (i + .5))); return c;
   }
   const pinchOf = () => { const [a, b] = [...pts.values()], r = view.getBoundingClientRect(); return { x: (a[0] + b[0]) / 2 - r.left, y: (a[1] + b[1]) / 2 - r.top, d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; };
   function move(e) {
