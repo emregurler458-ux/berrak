@@ -124,22 +124,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 8) Örnek fotoğraflar (o-*.jpg)
-   Wikimedia Commons. Kırpıldı; "sonrası" resimleri uygulamanın kendi araçlarıyla üretildi.
+   Wikimedia Commons, Library of Congress ve StockSnap. Kırpıldı; "sonrası" resimleri uygulamanın kendi araçlarıyla üretildi.
    Kamu malı:
-   renkli: Frank R. Snyder, "Foster family members on porch 1902", Miami University Libraries
+   renkli: Frances Benjamin Johnston, "Major Russell Harrison and Harrison children", Library of Congress LOT 11350-1
    galata: Frank and Frances Carpenter Collection, "Hamals on the Galata Bridge", Library of Congress 2011649907
    duzelt: Marion Post Wolcott, "Mountaineers and farmers trading mules and horses", Library of Congress
    gizle: Flip Schulke, "Park benches of the South Beach area", NARA 548647
    CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
-   sil: Joshua Ness, "Lone man on a wet beach"          isik: Yoosun Won, "Evening falls on a mountain town"
-   arka: Pete Bellis, "Corfu, Greece" (Unsplash)
+   isik: Yoosun Won, "Evening falls on a mountain town"
+   yuz: Family First, "Father Child" (StockSnap PYULJR0I6W)
+   arka: Torsten Dettlaff, "Animals Puppy" (StockSnap OOH59BAHBL)
+   sil: Senior Living, "Senior Couple" (StockSnap WNYB3K2XKZ)
+   net: Freestocks.org, "Dog Puppy" (StockSnap ZBKV58494D)
    urun: Jorge Garcia, "Teapot and mug on table"        cizim: John Towner, "Bicycle with French buildings"
    vesika: "Man in t-shirt posing" (Unsplash)           pus: Enya Hodgson, "Hazy granite mountains"
    belge: Mike Peel (www.mikepeel.net), "William Herschel Museum - letter"
    bulanik: Jacob Ufkes, "Man crossing the street"      sicak: Aidan Meyer, "Athens, Greece"
-   net: Yanko Peyankov, "Cat napping by the window"     sipsak: Ali Inay, "Brunching with Friends"
+   sipsak: Ali Inay, "Brunching with Friends"
    cikart: Samantha Scholl, "Happy dog at Anjuna Beach" maket: Lauren Livingston, "Foggy Cityscape"
    ikirenk: Alisa Anton, "Flower market buckets"        profil: "Man standing on street" (Unsplash)
+   kutu-*: arka, sil, net ve renkli örneklerinin öncesi ve sonrası yan yana
    slayt: cizim, ikirenk, sicak ve sipsak fotoğraflarından uygulamanın kendi aracıyla yapıldı
 
 9) Yellowtail yazı tipi (imza.woff2)
