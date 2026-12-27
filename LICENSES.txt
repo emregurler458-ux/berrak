@@ -143,6 +143,7 @@ SOFTWARE.
    sipsak: Ali Inay, "Brunching with Friends"
    cikart: Samantha Scholl, "Happy dog at Anjuna Beach" maket: Lauren Livingston, "Foggy Cityscape"
    ikirenk: Alisa Anton, "Flower market buckets"        profil: "Man standing on street" (Unsplash)
+   sena, kutu-sena: ikirenk fotoğrafından kesildi, uygulamanın netleştirmesiyle büyütüldü
    kutu-*: arka, sil, net ve renkli örneklerinin öncesi ve sonrası yan yana
    slayt: cizim, ikirenk, sicak ve sipsak fotoğraflarından uygulamanın kendi aracıyla yapıldı
 

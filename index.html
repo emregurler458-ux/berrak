@@ -220,7 +220,7 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
           <div class="vkutu"><div id="vitrin" class="compare"><div class="layer after"><img src="o-yuz-2.jpg" alt="Yüzü netleştir, sonrası"></div><div class="layer before"><img src="o-yuz-1.jpg" alt="Yüzü netleştir, öncesi"></div><div class="tag l">Öncesi</div><div class="tag r">Sonrası</div><input type="range" min="0" max="100" step="0.1" value="50" aria-label="Örneğin öncesini ve sonrasını karşılaştır"></div></div>
           <div id="kutular"><button data-ornek="arka"><img src="o-kutu-arka.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Arka planı sil</span></button><button data-ornek="sil"><img src="o-kutu-sil.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Nesne sil</span></button><button data-ornek="net"><img src="o-kutu-net.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Netleştir</span></button><button data-ornek="renkli"><img src="o-kutu-renkli.jpg" alt="" decoding="async" fetchpriority="low" draggable="false"><span>Eskiyi renklendir</span></button></div>
         </div>
-        <button id="senaAc" class="asatir" data-ton="gul"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.6M15 10v.6M8.7 14.3a4.2 4.2 0 0 0 6.6 0"/></svg><span class="ayazi"><b>Senâ'nın Yeri</b><small>Yüz rötuşu. Her ayar ayrı, sonuç doğal.</small></span></button>
+        <button id="senaAc" class="asatir" data-ton="gul"><img src="o-kutu-sena.jpg" alt="" width="112" height="112" loading="lazy" decoding="async" draggable="false"><span class="ayazi"><b>Senâ'nın Yeri</b><small>Yüz rötuşu. Her ayar ayrı, sonuç doğal.</small></span></button>
 <section id="devam" hidden><h2>Kaldığın yerden devam et</h2><div id="devamListe"></div></section>
         <div class="gez"><h2>Örneklerde gez</h2><p>Beğendiğine dokun, öncesini gör, istersen o örnekle dene.</p></div>
         <div id="konular" role="group" aria-label="Konu seç"></div>
@@ -523,9 +523,11 @@ fieldset .tools+.ctl,fieldset .seg+.ctl{margin-top:var(--b12)}
   <button class="round" id="ornekKapat" aria-label="Örneği kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <div id="ornekKiyas" class="compare"><div class="layer after"><img alt=""></div><div class="layer before"><img alt=""></div><div class="tag l">Öncesi</div><div class="tag r">Sonrası</div><input type="range" min="0" max="100" step="0.1" value="50" aria-label="Öncesi ve sonrasını karşılaştır"></div>
   <div id="ornekFilm" hidden></div>
+  <img id="ornekResim" alt="" draggable="false" hidden>
 <div class="ornekbilgi"><h2 id="ornekAd" tabindex="-1"></h2><p id="ornekSoz"></p><p id="ornekNot" class="hint"></p>
     <button class="btn wide" id="ornekSec">Fotoğraf seç</button><button class="btn alt wide" id="ornekDene">Bu örnekle dene</button></div>
-  <div class="ornekson"><h3>Bunlara da bak</h3><div id="ornekBenzer"></div></div>
+  <div class="ornekson" id="ornekArac" hidden><h3>Tek tek ayarla</h3><div class="aliste"></div></div>
+  <div class="ornekson" id="ornekSon"><h3>Bunlara da bak</h3><div id="ornekBenzer"></div></div>
 </dialog>
 <dialog id="kurPen" aria-labelledby="kurAd">
   <div class="kurbas"><img src="simge-180.png" alt="" width="60" height="60" loading="lazy"><div><h2 id="kurAd">Last Touch'ı indir</h2><p id="kurSoz"></p></div></div>

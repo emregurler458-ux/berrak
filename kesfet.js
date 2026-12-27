@@ -34,8 +34,10 @@ const Kesfet = (() => {
     ["renkli", "Eski fotoğrafı renklendir", "1890 civarından bir aile fotoğrafı. Renkler tahmindir.", "eski", GO.renkli, "İlk seferde 8 MB iner, sonra internetsiz çalışır."],
     ["yuz", "Yüzü netleştir", "Küçük kalmış fotoğrafı büyütür, yüzü belirginleştirir.", "insan", { tab: "net", set: { ai: true, scale: 2 } }, "Yapay zekâ çalışır; büyük fotoğrafta uzun sürebilir.", { tab: "net", set: { ai: true, scale: 4 } }],
   ].map(([id, ad, soz, konu, go, not, dene, dur]) => ({ id, ad, soz, konu, go, not, dene: dene || go, dur: dur || 50 })); // dur: karşılaştırma çizgisinin duracağı yer
+  // Senâ'nın Yeri: örnek ekranını kullanır, duvarda durmaz. Kişinin isteğiyle insan fotoğrafı yok; rötuş yalnız yüzde çalıştığı için karşılaştırma da yok, altında araçlar sıralanır
+  const SENA = { id: "sena", ad: "Senâ'nın Yeri", soz: "Yüz rötuşu. Gözenek, kırışık ve ten rengi yerinde kalır.", konu: "", go: git("sena", { set: DOGAL }) };
   // Örnek ekranındaki asıl düğme aracın işini söyler; adı bir iş olmayan örneklerin düğmesi burada
-  const DUGME = { galata: "Eski fotoğrafı renklendir", slayt: "Video hazırla", duzelt: "Fotoğrafımı düzelt", urun: "Ürün fotoğrafı hazırla", sipsak: "Şipşak çerçeve ekle", sicak: "Hazır renk uygula" };
+  const DUGME = { sena: "Doğal rötuş yap", galata: "Eski fotoğrafı renklendir", slayt: "Video hazırla", duzelt: "Fotoğrafımı düzelt", urun: "Ürün fotoğrafı hazırla", sipsak: "Şipşak çerçeve ekle", sicak: "Hazır renk uygula" };
   // Her konunun ve araç grubunun tonu; sıraları KONU ve ARAC ile aynı
   const KTON = ["gul", "seftali", "tereyagi", "adacayi", "gok", "lavanta"], ATON = ["seftali", "gul", "adacayi", "gok", "lavanta", "tereyagi", "gok"];
   const KONU = [["", "Hepsi"], ["insan", "İnsan"], ["eski", "Eski fotoğraf"], ["yer", "Manzara"], ["esya", "Hayvan ve eşya"], ["renk", "Renk ve efekt"]];
@@ -57,7 +59,7 @@ const Kesfet = (() => {
       ["perspektif", "Perspektif düzelt", "Arkaya yatan binayı, tabelayı ve tabloyu dik gösterir.", "eğik bina yamuk dik mimari tablo tabela düzelt", git("perspektif")],
       ["#studyoAc", "Stüdyo", "Katman, fırça ve seçimle ayrıntılı çalışırsın.", "photoshop katman fırça maske elle seçim", { tab: "arac", run: () => $("studio").click() }]]],
     ["Yüzüm güzel çıksın", [
-      ["sena", "Senâ'nın Yeri", "Yüz rötuşu. Her ayar ayrı, sonuç doğal.", "rötuş yüz güzel doğal sena makyaj cilt", git("sena")],
+      ["sena", "Senâ'nın Yeri", "Yüz rötuşu. Her ayar ayrı, sonuç doğal.", "rötuş yüz güzel doğal sena makyaj cilt", git("sena"), "sena"],
       ["t:yuz", "Sivilce ve lekeyi azalt", "Küçük lekeleri çevresindeki tenle kapatır.", "sivilce leke akne pürüz cilt yüz", git("sena", { set: { leke: .6 } })],
       ["t:yuz", "Parlamayı azalt", "Alın, burun ve yanaktaki yağlı parlamayı alır.", "parlak yağlı mat cilt yüz ter", git("sena", { set: { par: .5 } })],
       ["t:yuz", "Cilt ve diş", "Cildi yumuşatır, dişleri beyazlatır.", "pürüz beyazlat yüz pürüzsüz rötuş güzel", git("sena", { set: { skin: .4, teeth: .4 } })],
@@ -112,7 +114,7 @@ const Kesfet = (() => {
       ["kucult", "Videoyu küçült", "Videoyu seçtiğin boyuta küçültür.", "mb sıkıştır whatsapp", git("kucult", { v: 1 })]]],
   ];
 
-  const res = (id, n) => `o-${id}-${n}.jpg`, bul = id => ORNEK.find(o => o.id === id);
+  const res = (id, n) => id === "sena" ? "o-kutu-sena.jpg" : `o-${id}-${n}.jpg`, bul = id => id === "sena" ? SENA : ORNEK.find(o => o.id === id);
   function resim(id, n, ad = "") { const m = new Image(); m.alt = ad; m.decoding = "async"; m.loading = "lazy"; m.src = res(id, n); m.draggable = false; return m; }
 
   /* Dokunuş: sonrası, dokunulan noktadan yayılır */
@@ -181,7 +183,13 @@ const Kesfet = (() => {
 
   /* Örnek ekranı */
   let simdi = null, acilis = 0;
+  function senaEkrani() {
+    const d = $("ornek"), m = $("ornekResim"); simdi = SENA; acilis++; film(null); $("ornekKiyas").hidden = true; if (!m.src) m.src = "o-sena.jpg"; $("ornekAd").textContent = SENA.ad; $("ornekSoz").textContent = SENA.soz; $("ornekNot").textContent = "İnternetsiz de çalışır."; $("ornekSec").textContent = DUGME.sena;
+    $("ornekArac").lastChild.replaceChildren(...ARAC[1][1].map(([, a, s, , go], n) => { const b = el("button", "asatir"), y = el("span", "ayazi"); y.append(el("b", "", n ? a : "Hepsini kendim ayarlayayım"), el("small", "", n ? s : "Bütün çubuklar sıfırdan başlar.")); b.append(y); b.onclick = () => ask(go); return b; }));
+    if (!d.open) d.showModal(); d.scrollTop = 0; $("ornekAd").focus?.({ preventScroll: true }); m.decode().then(() => { if (simdi === SENA) d.style.setProperty("--iz", izle(m)); }, () => {});
+  }
   function ac(id) {
+    const sn = id === "sena"; $("ornekResim").hidden = $("ornekArac").hidden = !sn; $("ornekSon").hidden = $("ornekDene").hidden = sn; if (sn) return senaEkrani();
     const o = bul(id), d = $("ornek"), k = $("ornekKiyas"); simdi = o; film(o); $("ornekDene").disabled = false; const [son, on] = k.querySelectorAll("img"); const no = ++acilis, ac1 = () => no === acilis && k.classList.remove("bekle"); k.classList.add("bekle"); setTimeout(ac1, 1800); on.src = res(id, 1); son.src = res(id, 2); on.alt = o.ad + ", öncesi"; son.alt = o.ad + ", sonrası";
     k.style.setProperty("--ar", ORAN[id] || 1); $("ornekAd").textContent = o.ad; $("ornekSec").textContent = DUGME[id] || o.ad; $("ornekSoz").textContent = o.soz; $("ornekNot").textContent = o.not || "İnternetsiz de çalışır."; const s = k.querySelector("input"); s.value = o.dur; s.oninput(); etiket(k, o.dur);
     const i = ORNEK.indexOf(o), sira = [...ORNEK.slice(i + 1), ...ORNEK.slice(0, i)], kon = o.konu.split(" "), ayni = sira.filter(q => q.konu.split(" ").some(x => kon.includes(x))).slice(0, 2), l = [...ayni, ...sira.filter(q => !ayni.includes(q))].slice(0, 4); // ikisi benzer, ikisi sıradaki: gezdikçe değişir
@@ -297,7 +305,7 @@ const Kesfet = (() => {
     for (const [ik, a, , , go] of ARAC.at(-1)[1].slice(0, 4)) { const b = el("button"); b.append(simge(ik), el("span", "", a)); b.onclick = () => ask(go); $("vidler").append(b); }
     const kaydir = vitrin();
     for (const [i, [k, ad]] of KONU.entries()) { const b = el("button", "pill", ad); b.dataset.ton = KTON[i]; b.setAttribute("aria-pressed", k === ""); b.onclick = () => { konu = k; [...$("konular").children].forEach(q => q.setAttribute("aria-pressed", q === b)); duvar(); }; $("konular").append(b); }
-    document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar"); $("senaAc").onclick = () => ask(git("sena"));
+    document.querySelectorAll(".mnav [data-bolum]").forEach(b => b.onclick = () => goster(b.dataset.bolum)); $("hepsiArac").onclick = () => goster("araclar"); $("senaAc").onclick = () => ac("sena");
     $("aracAra").oninput = e => { araclar(e.target.value); const n = $("aracListe").querySelectorAll("button").length; $("aracSay").textContent = !e.target.value.trim() ? "" : n === ARAC.reduce((t, [, l]) => t + l.length, 0) ? "Bütün araçlar. Ne yapmak istediğini yaz." : n ? n + " araç bulundu." : "Araç bulunamadı."; };
     for (const k of [$("vitrin"), $("ornekKiyas")]) { const s = k.querySelector("input"), oku = () => etiket(k, +s.value); s.addEventListener("input", oku); for (const t of ["pointerdown", "pointermove"]) k.addEventListener(t, oku); } $("ornekKapat").onclick = kapat; $("ornek").addEventListener("close", () => film(null)); $("ornek").onclick = e => { if (e.target === $("ornek")) kapat(); };
     $("ornekSec").onclick = () => ask(simdi.go); // dosya seçilince pencere kapanır, vazgeçerse örnekte kalır

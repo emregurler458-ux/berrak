@@ -1,10 +1,10 @@
 // Uygulama dosyaları cihazdan açılır, internet beklenmez. Yeni sürüm arka planda iner ve sonraki açılışta gelir.
-const CACHE = "berrak-21", HEAVY = "agir-1";
+const CACHE = "berrak-22", HEAVY = "agir-1";
 const FILES = ["./","index.html","uygulama.js","manifest.webmanifest","simge-180.png","simge-512.png","ai.js","studyo.js","arac-foto.js","arac-medya.js","gorunum.css","imza.woff2","yazi.woff2","kesfet.js","graf.js","gifenc.esm.js","arac-foto2.js","arac-video2.js","arac-paylas.js","depo.js","arac-duzelt.js","arac-eski.js","arac-toplu.js","hizli.js","doku.js","heic.js","LICENSES.txt"];
 // Yapay zeka dosyaları açılışı bekletmesin diye ayrı iner ve sürümler arasında silinmez
 const BIG = ["tf.min.js","model.js","model-yuz.js","model-arka.js","tf-backend-wasm.min.js","tfjs-backend-wasm-simd.wasm"];
 // Örnek fotoğraflar açılıştan sonra iner; internetsizken de gezilebilsin diye
-const ORNEK = ["duzelt","arka","galata","cikart","maket","vesika","urun","net","ikirenk","sil","profil","cizim","belge","renkli","yuz","bulanik","isik","sipsak","gizle","sicak","pus","slayt"].flatMap(a => [`o-${a}-1.jpg`, `o-${a}-2.jpg`]).concat("o-slayt.mp4", "o-kutu-arka.jpg", "o-kutu-sil.jpg", "o-kutu-net.jpg", "o-kutu-renkli.jpg");
+const ORNEK = ["duzelt","arka","galata","cikart","maket","vesika","urun","net","ikirenk","sil","profil","cizim","belge","renkli","yuz","bulanik","isik","sipsak","gizle","sicak","pus","slayt"].flatMap(a => [`o-${a}-1.jpg`, `o-${a}-2.jpg`]).concat("o-slayt.mp4", "o-sena.jpg", "o-kutu-sena.jpg", "o-kutu-arka.jpg", "o-kutu-sil.jpg", "o-kutu-net.jpg", "o-kutu-renkli.jpg");
 const local = /^(.+\.)?localhost$|^127\.0\.0\.1$/.test(location.hostname);
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 async function big(net) {
