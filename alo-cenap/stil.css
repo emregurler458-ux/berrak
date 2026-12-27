@@ -43,6 +43,15 @@ h2 { font-size: 1.35rem; font-weight: 800; margin: 28px 0 16px; }
   box-shadow: 0 0 0 2px var(--mavi); font-size: 1.4rem; }
 #bos { color: var(--soluk); margin: 0; max-width: 30ch; }
 
+#foto, #onizleme { display: block; max-width: 100%; border-radius: 12px; }
+#foto { width: 100%; margin-bottom: 24px; }
+#onizleme { max-height: 240px; margin-top: 8px; }
+.foto-sec { display: flex; gap: 12px; margin-top: 8px; }
+.foto-sec .ikincil { position: relative; }
+.foto-sec .ikincil span { color: inherit; font-weight: 700; }
+#f-foto { position: absolute; inset: 0; margin: 0; padding: 0; height: 100%; opacity: 0; cursor: pointer; }
+.foto-sec .ikincil:focus-within { outline: 3px solid var(--bag); outline-offset: 3px; }
+
 .ikincil { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 4px 20px 0; border-radius: 12px;
   border: 2px solid var(--bag); background: none; color: var(--bag); font-weight: 700; text-decoration: none; }
 #harita { width: 100%; }

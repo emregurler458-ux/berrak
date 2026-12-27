@@ -23,6 +23,7 @@
     <h2 id="park-baslik">Park tarifi</h2>
     <ol id="yol"></ol>
     <p id="bos">Henüz tarif yok. Nereden girileceğini, nereye park edileceğini adım adım yaz.</p>
+    <img id="foto" alt="Park yerinin fotoğrafı">
     <a id="harita" class="ikincil" target="_blank" rel="noopener">Haritada yol tarifi al</a>
   </section>
 
@@ -44,6 +45,15 @@
   <label for="f-tarif">Park tarifi</label>
   <p class="ipucu" id="i-tarif">Her satıra bir adım yaz.</p>
   <textarea id="f-tarif" rows="7" aria-describedby="i-tarif" placeholder="Fırını geçince sağa dön&#10;Demir kapıdan gir&#10;Duvar dibine park et"></textarea>
+
+  <label for="f-foto">Park yerinin fotoğrafı <span>(isteğe bağlı)</span></label>
+  <p class="ipucu" id="i-foto">Yalnızca bu telefonda kalır.</p>
+  <img id="onizleme" alt="Seçilen fotoğraf">
+  <div class="foto-sec">
+    <span class="ikincil"><span id="foto-yazi">Fotoğraf seç</span><input id="f-foto" type="file" accept="image/*" aria-describedby="i-foto h-foto"></span>
+    <button type="button" id="foto-sil" class="ikincil">Kaldır</button>
+  </div>
+  <p class="hata" id="h-foto" role="alert"></p>
 
   <label for="f-konum">Park yerinin konumu <span>(isteğe bağlı)</span></label>
   <p class="ipucu" id="i-konum">Adres ya da harita bağlantısı.</p>
