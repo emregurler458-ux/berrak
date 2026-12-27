@@ -1,0 +1,71 @@
+@font-face { font-family: Overpass; src: url(overpass-latin.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Overpass; src: url(overpass-latin-ext.woff2) format('woff2'); font-weight: 100 900; font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+
+:root {
+  color-scheme: light dark;
+  --zemin: #e8ebed; --yazi: #1a1e22; --soluk: #525b63; --alan: #fff; --cizgi: #7b858d;
+  --mavi: #0b4a9e; --bag: #0b4a9e; --sari: #ffc61a; --asfalt: #33393f; --hata: #a81e17;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --zemin: #16191c; --yazi: #eef0f2; --soluk: #a9b2ba; --alan: #22272b; --cizgi: #76818a;
+    --bag: #9cc4ff; --asfalt: #41494f; --hata: #ff9d94; }
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 500 1.125rem/1.45 Overpass, system-ui, sans-serif; }
+main, form { max-width: 34rem; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 24px; }
+main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: 0; }
+section { flex: 1; padding-bottom: 24px; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--bag); outline-offset: 3px; }
+h1, h2 { line-height: 1.15; margin: 0; text-wrap: balance; }
+
+/* Mavi yol levhası */
+.levha { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--mavi); color: #fff;
+  border-radius: 14px; padding: 18px 18px 16px; box-shadow: inset 0 0 0 4px var(--mavi), inset 0 0 0 6px #fff; }
+.levha h1 { font-size: 1.9rem; font-weight: 800; }
+.ince { background: none; border: 0; color: #fff; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; padding: 0 6px; }
+.levha :focus-visible { outline-color: var(--sari); outline-offset: 0; }
+h2 { font-size: 1.35rem; font-weight: 800; margin: 28px 0 16px; }
+
+/* Adımlar bir yolun üstünde ilerler, yol P levhasında biter */
+#yol { list-style: none; margin: 0 0 24px; padding: 0; counter-reset: adim; }
+#yol li { counter-increment: adim; position: relative; padding: 6px 0 26px 62px; min-height: 68px; font-size: 1.3rem; line-height: 1.35;
+  overflow-wrap: anywhere; }
+#yol li::before { content: counter(adim); position: absolute; z-index: 1; left: 2px; top: 0; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--alan); color: var(--yazi); border: 3px solid var(--asfalt); font-weight: 800; font-size: 1.15rem; line-height: 1; padding-top: 3px; }
+#yol li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 20px; height: 100%; width: 18px;
+  background: repeating-linear-gradient(#fff 0 9px, transparent 9px 18px) center / 2px 100% no-repeat, var(--asfalt); }
+#yol li:last-child { padding-bottom: 0; font-weight: 700; }
+#yol li:last-child::before { content: 'P' / 'Park yeri'; border-radius: 8px; background: var(--mavi); color: #fff; border-color: #fff;
+  box-shadow: 0 0 0 2px var(--mavi); font-size: 1.4rem; }
+#bos { color: var(--soluk); margin: 0; max-width: 30ch; }
+
+.ikincil { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 4px 20px 0; border-radius: 12px;
+  border: 2px solid var(--bag); background: none; color: var(--bag); font-weight: 700; text-decoration: none; }
+#harita { width: 100%; }
+
+/* Arama düğmesi hep başparmağın altında */
+.alt { position: sticky; bottom: 0; background: var(--zemin); padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); }
+.ara { display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; min-height: 88px; padding: 12px 20px; border: 0;
+  border-radius: 18px; background: var(--sari); color: #1a1e22; text-decoration: none; }
+.ara:active { background: #eab000; }
+.ara svg { width: 38px; height: 38px; fill: currentColor; flex: none; }
+.ara b { display: block; font-size: 1.6rem; font-weight: 800; line-height: 1.15; }
+#numara-ekle b { font-size: 1.3rem; }
+.ara small { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+
+form h1 { font-size: 1.9rem; font-weight: 800; margin-top: 12px; outline: none; }
+label { display: block; font-weight: 700; margin-top: 26px; }
+label span, .ipucu { font-weight: 500; color: var(--soluk); }
+.ipucu { margin: 0; font-size: 1rem; }
+input, textarea { display: block; width: 100%; margin-top: 6px; padding: 13px 14px 10px; background: var(--alan); border: 2px solid var(--cizgi); border-radius: 10px; }
+textarea { resize: vertical; }
+::placeholder { color: var(--soluk); opacity: .8; }
+[aria-invalid=true] { border-color: var(--hata); }
+.hata { color: var(--hata); margin: 6px 0 0; font-size: 1rem; }
+.hata:empty { display: none; }
+.dugmeler { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; margin-top: 30px; padding-bottom: env(safe-area-inset-bottom); }
+.kaydet { min-height: 52px; border: 0; border-radius: 12px; background: var(--mavi); color: #fff; font-weight: 700; padding-top: 4px; }

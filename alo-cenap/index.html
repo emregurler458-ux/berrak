@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alo Cenap</title>
+<meta name="description" content="Cenap'ı tek tuşla ara, park tarifini gör.">
+<meta name="theme-color" content="#0b4a9e">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<main id="ana">
+  <header class="levha">
+    <h1>Alo Cenap</h1>
+    <button id="duzenle" class="ince" type="button">Düzenle</button>
+  </header>
+
+  <section aria-labelledby="park-baslik">
+    <h2 id="park-baslik">Park tarifi</h2>
+    <ol id="yol"></ol>
+    <p id="bos">Henüz tarif yok. Nereden girileceğini, nereye park edileceğini adım adım yaz.</p>
+    <a id="harita" class="ikincil" target="_blank" rel="noopener">Haritada yol tarifi al</a>
+  </section>
+
+  <div class="alt">
+    <a id="ara" class="ara">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
+      <span><b>Cenap'ı ara</b><small id="numara"></small></span>
+    </a>
+    <button id="numara-ekle" class="ara" type="button"><span><b>Cenap'ın numarasını ekle</b></span></button>
+  </div>
+</main>
+
+<form id="form" hidden novalidate>
+  <h1 tabindex="-1">Düzenle</h1>
+  <label for="f-telefon">Cenap'ın telefonu</label>
+  <input id="f-telefon" type="tel" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx" aria-describedby="h-telefon">
+  <p class="hata" id="h-telefon" role="alert"></p>
+
+  <label for="f-tarif">Park tarifi</label>
+  <p class="ipucu" id="i-tarif">Her satıra bir adım yaz.</p>
+  <textarea id="f-tarif" rows="7" aria-describedby="i-tarif" placeholder="Fırını geçince sağa dön&#10;Demir kapıdan gir&#10;Duvar dibine park et"></textarea>
+
+  <label for="f-konum">Park yerinin konumu <span>(isteğe bağlı)</span></label>
+  <p class="ipucu" id="i-konum">Adres ya da harita bağlantısı.</p>
+  <input id="f-konum" type="text" autocomplete="off" aria-describedby="i-konum h-konum">
+  <p class="hata" id="h-konum" role="alert"></p>
+
+  <div class="dugmeler">
+    <button type="button" id="vazgec" class="ikincil">Vazgeç</button>
+    <button type="submit" class="kaydet">Kaydet</button>
+  </div>
+</form>
+<script type="module" src="uygulama.js"></script>
+</body>
+</html>
